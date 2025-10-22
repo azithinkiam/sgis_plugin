@@ -1,0 +1,436 @@
+﻿def run(self):
+    jobsLayer = QgsProject.instance().mapLayersByName('jobs')[0]
+    self.iface.setActiveLayer(jobsLayer)
+
+    finder = sgis_relatedWorkFinder(self.iface)
+    related_work = finder.get_abutter_related_work_table()
+
+    # Convert to list of tuples for ordered access
+    items = list(related_work.items())
+
+    if items:
+        # First item is the job
+        job_mbl, job_plans = items[0]
+        jobRelatedWork = ', '.join(job_plans) if job_plans else ''
+        relW = jobRelatedWork  # <-- method variable as requested
+        QgsMessageLog.logMessage(
+            f"Job Related Work ({job_mbl}): {jobRelatedWork}",
+            'sGIS', level=Qgis.Info
+        )
+
+        # Remaining items are abutters
+        for abutter_mbl, abutter_plans in items[1:]:
+            abutterRelatedWork = ', '.join(abutter_plans) if abutter_plans else ''
+            QgsMessageLog.logMessage(
+                f"Abutter Related Work ({abutter_mbl}): {abutterRelatedWork}",
+                'sGIS', level=Qgis.Info
+            )
+    else:
+        relW = ''  # No related work found
+        QgsMessageLog.logMessage(
+            "No related work found.",
+            'sGIS', level=Qgis.Info
+        )
+        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
+        self.iface.setActiveLayer(self.vl)
+        layerActive = self.iface.activeLayer()
+        
+        try:
+            feat = layerActive.selectedFeatures()[0]
+
+        except Exception as e:
+            exc_type, exc_obj, exc_tb = sys.exc_info()
+            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
+            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
+                                 "Please ensure that you have a job selected\nand attempt to "
+                                 "generate the output again.\n\n"
+                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
+                                     exc_tb.tb_lineno) + ' ' + str(e))
+            return
+
+        fid = feat.id()
+        key = str(feat['map_bk_lot'])
+        year = datetime.datetime.today().strftime('%Y')
+        
+        jobNo = feat["job_no"]
+        jobYear = '20' + jobNo[:2]
+
+        jobFolders(jobNo)
+
+        # --- Use sgis_relatedWorkFinder to get related work ---
+        finder = sgis_relatedWorkFinder(self.iface)
+        related_work = finder.get_abutter_related_work_table()
+
+        if jobYear == year:
+            year = year
+        else:
+            year = jobYear
+
+        path = os.path.join(jobsPath, year, jobNo)
+        jipath = os.path.join(path, "Job_Info")
+
+        if not os.path.exists(path):
+            os.makedirs(path)
+        if not os.path.exists(jipath):
+            os.makedirs(jipath)
+
+        from openpyxl import load_workbook
+
+        tFile = 'GIS_templates.xlsx'
+        fPath = os.path.dirname(os.path.realpath(__file__)) + '\\' + tFile
+
+        wb = load_workbook(fPath)
+
+        for s in range(len(wb.sheetnames)):
+            if wb.sheetnames[s] == 'maptable':
+                break
+        wb.active = s
+        sheets = wb.sheetnames
+        ws = wb.active
+
+        clientName = feat["client_name"]
+        folderName = feat["folder_name"]
+        addr = feat["locus_addr"]
+        town = feat["town"]
+
+        try:
+
+            map_bk_lot = feat["map_bk_lot"]
+            ogMap = map_bk_lot
+            map_bk_lotO = feat["map_bk_lot"]
+            mbl = map_bk_lot.split('-')
+            mbLen = len(mbl)
+
+            # NEED TO HANDLE MORE THAN 3 SECTIONS OF MBL
+            if mbLen == 1:
+                map_bk_lot = map_bk_lot
+            elif mbLen == 2:
+                map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
+            elif mbLen == 3:
+                map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip('0')
+
+        except Exception as e:
+            map_bk_lot = 'N/A'
+
+        jobType = feat["job_type"]
+        jobSubType = feat["jobSubtype"]
+        revNo = feat["rev_no"]
+        county = feat["county"]
+        state = feat["state"]
+        perimeter = feat["sPerimeter"]
+        area = feat["area"]
+        planbook_page = feat["planbook_page"]
+        referrerJ = feat['job_no']
+        zipCode = feat['zipcode']
+        lat_lon = feat['lat_lon']
+
+        if str(jobSubType) == 'NULL':
+            jobSubType = ''
+        if str(zipCode) == 'NULL':
+            zipCode = ''
+        if str(clientName) == 'NULL':
+            clientName = 'N/A'
+        if str(county) == 'NULL':
+            county = 'N/A'
+            
+        # --- Use related_work for job and abutters ---
+        job_mbl = feat["map_bk_lot"]
+        job_plans = related_work.get(job_mbl, [])
+        relW = ', '.join(job_plans) if job_plans else ''
+
+        ws['A1'] = folderName
+        ws['D2'] = town.upper()
+        ws['E2'] = county
+        ws['F2'] = state
+        ws['A3'] = 'Job#: ' + str(jobNo)
+        ws['B3'] = 'Rev#: ' + str(revNo)
+        ws['C3'] = 'Type: ' + str(jobType)  # + ' | ' + str(jobSubType)
+        ws['D3'] = 'Perimeter: ' + str(perimeter) + ' L.Ft'
+        ws['E3'] = 'Area: ' + str(area) + ' Ac.'
+        ws['F3'] = 'Centroid: ' + str(lat_lon)
+        ws['D4'] = zipCode
+        ws['A6'] = map_bk_lot
+        ws['B6'] = addr
+        ws['E6'] = folderName
+        ws['B9'] = relW
+
+        alignment = Alignment(horizontal='left', vertical='center', text_rotation=0,
+                             wrap_text=True, shrink_to_fit=False, indent=0)        
+        if len(relW) >= 115:
+            ws.row_dimensions[9].height = 30
+            ws.merge_cells(start_row=9, start_column=2, end_row=9, end_column=8)
+            ws['B9'].alignment = alignment
+
+        layer3 = QgsProject.instance().mapLayersByName('abutters')[0]
+        layer3.setSubsetString('"referrerj"=\'%s\'' % jobNo)
+
+        aNo = 0
+        startCell = 13
+        startCellb = 14
+        startCellp = 15
+        startCelld = 16
+
+        for f in layer3.getFeatures():
+           
+            #need split string check to avoid missing an abutter (R03-5-A is "in" R03-5-A03 and gets missed)
+            if str(f['map_bk_lot']) in (key):
+                owner1 = str(f['owner1'])
+                if owner1 == 'NULL':
+                    owner1 = ''
+
+                formattedaddress = str(f['formattedaddress'])
+                if formattedaddress == 'NULL':
+                    formattedaddress = ''
+                locusaddress = str(f['locusaddress'])
+
+                if locusaddress == 'NULL':
+                    locusaddress = ''
+
+                ownInfo = 'OWNER: ' + owner1
+                formattedaddress = 'MAIL: ' + formattedaddress
+                alldeeds = str(f['rawdeeds'])
+                if alldeeds == 'NULL':
+                    alldeeds = ''
+
+                ws['A7'] = locusaddress
+
+                if len(ownInfo) >= 150:
+                    ws.row_dimensions[7].height = 45
+                    ws['B10'].alignment = alignment
+                ws['B7'] = ownInfo
+                if len(formattedaddress) >= 150:
+                    ws.row_dimensions[10].height = 45
+                    ws['B8'].alignment = alignment
+                ws['B8'] = formattedaddress
+                if len(alldeeds) >= 150:
+                    ws.row_dimensions[10].height = 45
+                    ws['B10'].alignment = alignment
+                ws['A10'] = 'All Deeds:'
+                ws['B10'] = alldeeds
+
+            else:
+
+                # QgsMessageLog.logMessage('abutter found: ' + str(f['map_bk_lot']), 'sGIS', level=Qgis.Info)
+
+                aNo += 1
+                c1 = 'A' + str(startCell)
+                c2 = 'B' + str(startCell)
+                c3 = 'E' + str(startCell)
+                c4 = 'B' + str(startCellp)
+                c5 = 'B' + str(startCellb)
+                c6 = 'A' + str(startCellb)
+                c7 = 'A' + str(startCelld)
+                c8 = 'B' + str(startCelld)
+
+                map_bk_lotP = f['map_bk_lot']
+                mbl = map_bk_lotP.split('-')
+                mbLen = len(mbl)
+
+                if mbLen == 1:
+                    map_bk_lotP = map_bk_lotP
+                elif mbLen == 2:
+                    map_bk_lotP = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
+                elif mbLen == 3:
+                    map_bk_lotP = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip(
+                        '0')
+
+                ws[c1] = str(map_bk_lotP)
+                job_mbl = feat[1]
+                job_plans = related_work.get(job_mbl, [])
+                relAW = ', '.join(job_plans) if job_plans else ''
+                # relAW = str(f['relatedwork'])
+                if str(f['locusaddress']) == 'NULL':
+                    ownInfo = ''
+                    bookpage = ''
+                    formattedaddress = ''
+                    locusaddress = ''
+                    alldeeds = ''
+                    if str(f['bookpage']) == 'NULL':
+                        bookpage = ''
+                        formattedaddress = ''
+                        locusaddress = ''
+                        alldeeds = ''
+                    else:
+                        pass
+                else:
+                    owner1 = str(f['owner1'])
+                    if owner1 == 'NULL':
+                        owner1 = ''
+
+                    ownInfo = 'OWNER: ' + owner1
+                    formattedaddress = 'MAIL: ' + str(f['formattedaddress'])
+                    locusaddress = str(f['locusaddress'])
+                    alldeeds = str(f['rawdeeds'])
+                    
+                alignment = Alignment(horizontal='left', vertical='center', text_rotation=0,
+                                            wrap_text=True, shrink_to_fit=False, indent=0)
+                try:
+                    if len(ownInfo) > 0:
+                        if len(ownInfo) >= 115:
+                            ws.row_dimensions[startCell].height = 30
+                            ws[c2].alignment = alignment
+                            ws.merge_cells(start_row=startCell, start_column=2, end_row=startCell, end_column=8)
+                        if len(formattedaddress) >= 115:
+                            ws.row_dimensions[startCellb].height = 30
+                            ws[c5].alignment = alignment
+                            ws.merge_cells(start_row=startCellb, start_column=2, end_row=startCellb, end_column=8)
+                        ws[c2] = ownInfo
+                        ws[c7] = 'All Deeds:'
+                        if len(alldeeds) >= 115:
+                            ws.row_dimensions[startCelld].height = 30
+                            ws[c5].alignment = alignment
+                            ws.merge_cells(start_row=startCelld, start_column=2, end_row=startCelld, end_column=8)
+                        ws[c8] = alldeeds
+
+                    else:
+                        ws[c2] = ''
+                except Exception as e:
+                    ws[c2] = ''
+                    exc_type, exc_obj, exc_tb = sys.exc_info()
+                    fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
+                    QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION!",
+                                         "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
+                                             exc_tb.tb_lineno) + ' ' + str(e))
+                    return
+
+                layer3.selectByIds([f.id()])
+                self.iface.setActiveLayer(layer3)
+  
+                ws[c4] = relAW
+
+                if len(relAW) >= 115:
+                            ws.row_dimensions[startCellp].height = 30
+                            ws.merge_cells(start_row=startCellp, start_column=2, end_row=startCellp, end_column=8)
+                            ws[c4].alignment = alignment
+                            
+                ws[c5] = formattedaddress
+                ws[c6] = locusaddress
+                ws[c7] = 'All Deeds:'
+                ws[c8] = alldeeds
+                startCell += 4
+                startCellb += 4
+                startCellp += 4
+                startCelld += 4
+                relAW = ''
+
+        delRow = startCell
+        ws.delete_rows(delRow, 200)
+        
+        for s in sheets:
+
+            if s != 'maptable':
+                sheet_name = wb[s]
+                wb.remove_sheet(sheet_name)
+
+        # Save the file
+        mtfile = str(jipath) + "\\" + jobNo + "_MapTable_" + datetime.datetime.today().strftime(
+            '%Y.%m.%d') + ".xlsx"
+
+        QgsMessageLog.logMessage('Saving files: ' + mtfile + '...', 'sGIS', level=Qgis.Info)
+        
+        try:
+            wb.save(mtfile)
+
+        except Exception as e:
+            exc_type, exc_obj, exc_tb = sys.exc_info()
+            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
+            QMessageBox.critical(self.iface.mainWindow(), "File Open",
+                                 "Please ensure that you do not have today's mapTable open in Excel\nand attempt to "
+                                 "generate the output again.\n\n"
+                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(exc_tb.tb_lineno) + ' ' + str(e))
+
+        
+        yfile = str(jipath) + "\\" + jobNo + "_YellowSheet_" + datetime.datetime.today().strftime(
+            '%Y.%m.%d') + ".xlsx"
+        pfile = str(jipath) + "\\" + jobNo + "_YellowSheet_" + datetime.datetime.today().strftime(
+            '%Y.%m.%d') + ".pdf"
+        pfile2 = str(jipath) + "\\" + jobNo + "_MapTable_" + datetime.datetime.today().strftime(
+            '%Y.%m.%d') + ".pdf"    
+        outfile = str(jipath) + "\\" + jobNo+ "_YellowSheet&MapTable_" + datetime.datetime.today().strftime(
+            '%Y.%m.%d') + ".pdf"
+
+                                     
+        #convert to PDF
+        excel = client.Dispatch("Excel.Application")
+        excel.Interactive = False
+        excel.Visible = False
+        excel.DisplayAlerts = False
+        
+        # Wait for the yellow sheet file to exist before opening in Excel
+        import time
+        max_wait = 10  # seconds, adjust as needed
+        wait_time = 0.2  # seconds between checks
+        waited = 0
+
+        if not os.path.exists(yfile):
+            QgsMessageLog.logMessage('No YellowSheet - will generate...', 'sGIS', level=Qgis.Info)
+            self.yellowSheet_dialog = sgis_printYellowSheet(self.iface)
+            self.yellowSheet_dialog.run()
+            # Wait for the file to be created
+            while not os.path.exists(yfile) and waited < max_wait:
+                time.sleep(wait_time)
+                waited += wait_time
+            if not os.path.exists(yfile):
+                QMessageBox.critical(self.iface.mainWindow(), "File Error", f"YellowSheet file was not created: {yfile}")
+                return
+        else:
+            QgsMessageLog.logMessage('YellowSheet present...', 'sGIS', level=Qgis.Info)
+
+        sheets = excel.Workbooks.Open(yfile)
+        wks = sheets.Worksheets[0]
+        wks.ExportAsFixedFormat(0,pfile)
+        sheets.Close(False)
+        sheets = None
+        excel.Quit()
+        excel = None
+
+        excel2 = client.Dispatch("Excel.Application")
+        excel2.Interactive = False
+        excel2.Visible = False
+        excel2.DisplayAlerts = False
+        sheets2 = excel2.Workbooks.Open(mtfile)
+        wks2 = sheets2.Worksheets[0]
+        wks2.ExportAsFixedFormat(0,pfile2)
+        wks2 = None
+        sheets2.Close(True)
+        sheets2 = None
+        excel2.Quit()
+        excel2 = None
+        
+        filenames = [pfile, pfile2]
+        merger = PdfWriter()
+        for filename in filenames:
+            merger.append(filename)
+        merger.write(outfile)
+        merger.close()
+        merger = None
+
+        QgsMessageLog.logMessage('Saving duplex and flushing temporary files: ' + outfile + '...', 'sGIS', level=Qgis.Info)
+                    
+        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
+        self.iface.setActiveLayer(self.vl)    
+        target_field = 'job_no' 
+        condition = jobNo                   
+        
+        #re-select job_no by attribute
+        self.vl.selectByExpression(f"\"{target_field}\"='{condition}'")          
+        self.iface.messageBar().clearWidgets()
+                   
+        try:
+            os.remove(yfile)
+            os.remove(pfile)
+            os.remove(mtfile)
+            os.remove(pfile2)
+            
+        except Exception as e:
+            pass
+            
+        layerRelated = QgsProject.instance().mapLayersByName('relatedwork')[0]
+        layerRelated.setSubsetString('id > 1')
+
+        self.vl.dataProvider().reloadData()
+        self.iface.mapCanvas().refresh()
+        self.iface.setActiveLayer(layerActive)
+        layerActive.selectByIds([fid])
+        resetLegend()
+    resetLegend()

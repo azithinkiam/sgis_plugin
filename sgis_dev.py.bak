@@ -1,0 +1,205 @@
+﻿import os
+import datetime
+from qgis.core import (
+    QgsProject, QgsMessageLog, Qgis, QgsExpression, QgsFeatureRequest
+)
+from openpyxl import load_workbook
+from openpyxl.styles import Alignment
+from win32com import client
+from pypdf import PdfWriter
+
+from .sgis_abutters import sgis_abutters
+from .sgis_config import jobsPath
+from .sgis_utils import resetLegend, jobFolders
+from .sgis_relatedwork import sgis_jobRelatedWorkFinder, sgis_relatedWorkFinder
+from .sgis_outputs import sgis_printYellowSheet
+
+class FeatureSelector:
+    def __init__(self, layer):
+        self.layer = layer
+
+    def select_by_id(self, feature_id):
+        self.layer.removeSelection()
+        self.layer.selectByIds([feature_id])
+        # QgsMessageLog.logMessage(f'Feature with ID {feature_id} selected.', 'sGIS', level=Qgis.Info)
+
+class sgis_dev(object):
+
+    def __init__(self, iface):
+        self.iface = iface
+
+    def run(self):
+        # --- Setup ---
+        jobs_layer = QgsProject.instance().mapLayersByName('jobs')[0]
+        selected = jobs_layer.selectedFeatures()
+        if not selected:
+            QgsMessageLog.logMessage("No job feature selected.", 'sGIS', level=Qgis.Warning)
+            return
+        feat = selected[0]
+        jobNo = feat["job_no"]
+        jobYear = '20' + jobNo[:2]
+        year = datetime.datetime.today().strftime('%Y')
+        key = str(feat['map_bk_lot'])
+
+        jobFolders(jobNo)
+        if jobYear != year:
+            year = jobYear
+
+        path = os.path.join(jobsPath, year, jobNo)
+        jipath = os.path.join(path, "Job_Info")
+        os.makedirs(path, exist_ok=True)
+        os.makedirs(jipath, exist_ok=True)
+
+        tFile = 'GIS_templates.xlsx'
+        fPath = os.path.join(os.path.dirname(os.path.realpath(__file__)), tFile)
+        wb = load_workbook(fPath)
+        ws = wb['maptable']
+
+        # --- Helper for NULL values ---
+        def safe(val, default=''):
+            return default if str(val) == 'NULL' else val
+
+        # --- Job Info ---
+        ws['A1'] = safe(feat["folder_name"], 'N/A')
+        ws['D2'] = safe(feat["town"], '').upper()
+        ws['E2'] = safe(feat["county"], 'N/A')
+        ws['F2'] = safe(feat["state"], '')
+        ws['A3'] = f'Job#: {jobNo}'
+        ws['B3'] = f'Rev#: {safe(feat["rev_no"], "")}'
+        ws['C3'] = f'Type: {safe(feat["job_type"], "")}'
+        ws['D3'] = f'Perimeter: {safe(feat["sPerimeter"], "")} L.Ft'
+        ws['E3'] = f'Area: {safe(feat["area"], "")} Ac.'
+        ws['F3'] = f'Centroid: {safe(feat["lat_lon"], "")}'
+        ws['D4'] = safe(feat["zipcode"], '')
+        ws['A6'] = key
+        ws['B6'] = safe(feat["locus_addr"], '')
+        ws['E6'] = safe(feat["folder_name"], '')
+
+        # --- Related Work ---
+        jobFinder = sgis_jobRelatedWorkFinder(self.iface)
+        job_related_work = jobFinder.get_job_related_work()
+        relW = ', '.join(job_related_work)
+        ws['B9'] = relW
+
+        alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
+        if len(relW) >= 115:
+            ws.row_dimensions[9].height = 30
+            ws.merge_cells(start_row=9, start_column=2, end_row=9, end_column=8)
+            ws['B9'].alignment = alignment
+
+        # --- Abutters ---
+        layer3 = QgsProject.instance().mapLayersByName('abutters')[0]
+        layer3.setSubsetString(f'"referrerj"=\'{jobNo}\'')
+        abutters = list(layer3.getFeatures())
+        if not abutters:
+            abutters_dialog = sgis_abutters(self.iface)
+            abutters_dialog.set_abutters()
+            layer3.reload()
+            abutters = list(layer3.getFeatures())
+
+        finder = sgis_relatedWorkFinder(self.iface)
+        abutter_related_work = finder.get_abutter_related_work()
+
+        # --- Excel Output for Abutters ---
+        startCell = 13
+        for abutter in abutters:
+            mbl = abutter['map_bk_lot']
+            if not mbl or str(mbl).upper() == 'NULL':
+                continue
+            relAW = ', '.join(abutter_related_work.get(mbl, []))
+            owner1 = safe(abutter['owner1'])
+            formattedaddress = f"MAIL: {safe(abutter['formattedaddress'])}"
+            locusaddress = safe(abutter['locusaddress'])
+            alldeeds = safe(abutter['rawdeeds'])
+
+            ws[f'A{startCell}'] = mbl
+            ws[f'B{startCell}'] = f'OWNER: {owner1}'
+            ws[f'B{startCell+1}'] = formattedaddress
+            ws[f'A{startCell+1}'] = locusaddress
+            ws[f'B{startCell+2}'] = relAW
+            ws[f'A{startCell+3}'] = 'All Deeds:'
+            ws[f'B{startCell+3}'] = alldeeds
+
+            # Formatting
+            for cell, value in [(f'B{startCell}', owner1), (f'B{startCell+1}', formattedaddress), (f'B{startCell+2}', relAW), (f'B{startCell+3}', alldeeds)]:
+                if len(str(value)) >= 115:
+                    ws.row_dimensions[int(cell[1:])].height = 30
+                    ws[cell].alignment = alignment
+                    ws.merge_cells(start_row=int(cell[1:]), start_column=2, end_row=int(cell[1:]), end_column=8)
+            startCell += 4
+
+        ws.delete_rows(startCell, 200)
+
+        for s in wb.sheetnames:
+            if s != 'maptable':
+                wb.remove(wb[s])
+
+        mtfile = os.path.join(jipath, f"{jobNo}_MapTable_{datetime.datetime.today().strftime('%Y.%m.%d')}.xlsx")
+        wb.save(mtfile)
+        QgsMessageLog.logMessage(f'Saving files: {mtfile}...', 'sGIS', level=Qgis.Info)
+
+        # --- PDF Conversion ---
+        yfile = os.path.join(jipath, f"{jobNo}_YellowSheet_{datetime.datetime.today().strftime('%Y.%m.%d')}.xlsx")
+        pfile = os.path.join(jipath, f"{jobNo}_YellowSheet_{datetime.datetime.today().strftime('%Y.%m.%d')}.pdf")
+        pfile2 = os.path.join(jipath, f"{jobNo}_MapTable_{datetime.datetime.today().strftime('%Y.%m.%d')}.pdf")
+        outfile = os.path.join(jipath, f"{jobNo}_YellowSheet&MapTable_{datetime.datetime.today().strftime('%Y.%m.%d')}.pdf")
+
+        excel = client.Dispatch("Excel.Application")
+        excel.Interactive = False
+        excel.Visible = False
+        excel.DisplayAlerts = False
+
+        if not os.path.exists(yfile):
+            QgsMessageLog.logMessage('No YellowSheet - will generate...', 'sGIS', level=Qgis.Info)
+            self.yellowSheet_dialog = sgis_printYellowSheet(self.iface)
+            self.yellowSheet_dialog.run()
+            sheets = excel.Workbooks.Open(yfile)
+        else:
+            QgsMessageLog.logMessage('YellowSheet present...', 'sGIS', level=Qgis.Info)
+            sheets = excel.Workbooks.Open(yfile)
+
+        wks = sheets.Worksheets[0]
+        wks.ExportAsFixedFormat(0, pfile)
+        sheets.Close(False)
+        sheets = None
+        excel.Quit()
+        excel = None
+        excel2 = client.Dispatch("Excel.Application")
+        excel2.Interactive = False
+        excel2.Visible = False
+        excel2.DisplayAlerts = False
+        sheets2 = excel2.Workbooks.Open(mtfile)
+        wks2 = sheets2.Worksheets[0]
+        wks2.ExportAsFixedFormat(0, pfile2)
+        wks2 = None
+        sheets2.Close(True)
+        sheets2 = None
+        excel2.Quit()
+        excel2 = None
+
+        # Merge PDFs
+        filenames = [pfile, pfile2]
+        merger = PdfWriter()
+        for filename in filenames:
+            merger.append(filename)
+        merger.write(outfile)
+        merger.close()
+        merger = None
+
+        QgsMessageLog.logMessage(f'Saving duplex and flushing temporary files: {outfile}...', 'sGIS', level=Qgis.Info)
+
+        self.iface.setActiveLayer(jobs_layer)
+        self.iface.messageBar().clearWidgets()
+
+        # Cleanup
+        for f in [yfile, pfile, mtfile, pfile2]:
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+            
+        jobs_layer.dataProvider().reloadData()
+        self.iface.mapCanvas().refresh()
+        selector = FeatureSelector(jobs_layer)
+        selector.select_by_id(feat.id())
+        resetLegend()

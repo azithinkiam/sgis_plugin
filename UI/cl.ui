@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Dialog</class>
+ <widget class="QDialog" name="Dialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1034</width>
+    <height>777</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Dialog</string>
+  </property>
+  <widget class="QgsRelationEditorWidget" name="jobs_to_je">
+   <property name="geometry">
+    <rect>
+     <x>20</x>
+     <y>0</y>
+     <width>811</width>
+     <height>751</height>
+    </rect>
+   </property>
+   <property name="visibleButtons">
+    <set>QgsRelationEditorWidget::NoButton</set>
+   </property>
+   <property name="qgisRelation" stdset="0">
+    <string notr="true">ec_to_cl</string>
+   </property>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>QgsRelationEditorWidget</class>
+   <extends>QWidget</extends>
+   <header>qgsrelationeditorwidget.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

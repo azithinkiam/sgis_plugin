@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Browser</class>
+ <widget class="QWidget" name="Browser">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>485</width>
+    <height>407</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>BRS_GIS SQL Browser</string>
+  </property>
+  <layout class="QGridLayout" name="gridLayout">
+   <item row="0" column="0">
+    <widget class="brs_contacts" name="stackedWidget">
+     <property name="frameShadow">
+      <enum>QFrame::Sunken</enum>
+     </property>
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="jobsdata" name="p3_jobsData">
+      <layout class="QGridLayout" name="gridLayout_11">
+       <item row="0" column="0">
+        <widget class="QFrame" name="frame_3">
+         <property name="frameShape">
+          <enum>QFrame::StyledPanel</enum>
+         </property>
+         <property name="frameShadow">
+          <enum>QFrame::Sunken</enum>
+         </property>
+         <widget class="QGroupBox" name="groupBox_contact">
+          <property name="geometry">
+           <rect>
+            <x>10</x>
+            <y>10</y>
+            <width>421</width>
+            <height>351</height>
+           </rect>
+          </property>
+          <property name="title">
+           <string>sGIS | Contacts</string>
+          </property>
+          <widget class="QLabel" name="lbl_address">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>130</y>
+             <width>91</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Address</string>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_contact_name">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>100</y>
+             <width>221</width>
+             <height>21</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+           <property name="placeholderText">
+            <string>ex: LAST NAME, First Name</string>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_contact_name">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>80</y>
+             <width>71</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Display Name:</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_email_secondary">
+           <property name="geometry">
+            <rect>
+             <x>220</x>
+             <y>300</y>
+             <width>180</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_last_name">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>30</y>
+             <width>111</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Last / Company Name</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_first_name">
+           <property name="geometry">
+            <rect>
+             <x>270</x>
+             <y>30</y>
+             <width>101</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>First Name</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_phone_mobile">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>230</y>
+             <width>101</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Phone (Mobile)</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_last_name">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>50</y>
+             <width>221</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_email_secondary">
+           <property name="geometry">
+            <rect>
+             <x>220</x>
+             <y>280</y>
+             <width>106</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Secondary E-mail</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_phone_mobile">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>250</y>
+             <width>111</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="inputMask">
+            <string>(000)000.0000</string>
+           </property>
+           <property name="maxLength">
+            <number>13</number>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_phone_home">
+           <property name="geometry">
+            <rect>
+             <x>290</x>
+             <y>230</y>
+             <width>101</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Phone (Home)</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_first_name">
+           <property name="geometry">
+            <rect>
+             <x>270</x>
+             <y>50</y>
+             <width>133</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_phone_work">
+           <property name="geometry">
+            <rect>
+             <x>160</x>
+             <y>250</y>
+             <width>111</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="inputMask">
+            <string>(000)000.0000</string>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_phone_work">
+           <property name="geometry">
+            <rect>
+             <x>160</x>
+             <y>230</y>
+             <width>101</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Phone (Work)</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_email_primary">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>300</y>
+             <width>180</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_email_primary">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>280</y>
+             <width>101</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Primary E-mail</string>
+           </property>
+           <property name="buddy">
+            <cstring>cl_last_name</cstring>
+           </property>
+          </widget>
+          <widget class="QTextEdit" name="textEdit">
+           <property name="geometry">
+            <rect>
+             <x>30</x>
+             <y>150</y>
+             <width>221</width>
+             <height>71</height>
+            </rect>
+           </property>
+          </widget>
+          <widget class="QLabel" name="lbl_related_work">
+           <property name="geometry">
+            <rect>
+             <x>270</x>
+             <y>90</y>
+             <width>131</width>
+             <height>16</height>
+            </rect>
+           </property>
+           <property name="text">
+            <string>Related Work</string>
+           </property>
+          </widget>
+          <widget class="QTextEdit" name="textEdit_2">
+           <property name="geometry">
+            <rect>
+             <x>270</x>
+             <y>110</y>
+             <width>131</width>
+             <height>111</height>
+            </rect>
+           </property>
+          </widget>
+          <widget class="QLineEdit" name="cl_phone_home">
+           <property name="geometry">
+            <rect>
+             <x>290</x>
+             <y>250</y>
+             <width>111</width>
+             <height>20</height>
+            </rect>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="inputMask">
+            <string>(000)000.0000</string>
+           </property>
+          </widget>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+  <action name="insertRowAction">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Insert Row</string>
+   </property>
+   <property name="statusTip">
+    <string>Inserts a new Row</string>
+   </property>
+  </action>
+  <action name="deleteRowAction">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Delete Row</string>
+   </property>
+   <property name="statusTip">
+    <string>Deletes the current Row</string>
+   </property>
+  </action>
+  <action name="fieldStrategyAction">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Submit on &amp;Field Change</string>
+   </property>
+   <property name="toolTip">
+    <string>Commit on Field Change</string>
+   </property>
+  </action>
+  <action name="rowStrategyAction">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Submit on &amp;Row Change</string>
+   </property>
+   <property name="toolTip">
+    <string>Commit on Row Change</string>
+   </property>
+  </action>
+  <action name="manualStrategyAction">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Submit &amp;Manually</string>
+   </property>
+   <property name="toolTip">
+    <string>Commit Manually</string>
+   </property>
+  </action>
+  <action name="submitAction">
+   <property name="text">
+    <string>&amp;Submit All</string>
+   </property>
+   <property name="toolTip">
+    <string>Submit Changes</string>
+   </property>
+  </action>
+  <action name="revertAction">
+   <property name="text">
+    <string>&amp;Revert All</string>
+   </property>
+   <property name="toolTip">
+    <string>Revert</string>
+   </property>
+  </action>
+  <action name="selectAction">
+   <property name="text">
+    <string>S&amp;elect</string>
+   </property>
+   <property name="toolTip">
+    <string>Refresh Data from Database</string>
+   </property>
+  </action>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>jobsdata</class>
+   <extends>QWidget</extends>
+   <header>jobsdata.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>brs_contacts</class>
+   <extends>QStackedWidget</extends>
+   <header>brs_contacts.h</header>
+   <container>1</container>
+   <slots>
+    <signal>setCurrentIndex(2)</signal>
+   </slots>
+  </customwidget>
+ </customwidgets>
+ <tabstops>
+  <tabstop>cl_last_name</tabstop>
+  <tabstop>cl_first_name</tabstop>
+  <tabstop>cl_contact_name</tabstop>
+  <tabstop>textEdit</tabstop>
+  <tabstop>textEdit_2</tabstop>
+  <tabstop>cl_phone_mobile</tabstop>
+  <tabstop>cl_phone_work</tabstop>
+  <tabstop>cl_phone_home</tabstop>
+  <tabstop>cl_email_primary</tabstop>
+  <tabstop>cl_email_secondary</tabstop>
+ </tabstops>
+ <resources>
+  <include location="../../../../../default318/python/plugins/brsgis_plugin/UI/login_resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>
