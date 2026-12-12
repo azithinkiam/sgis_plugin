@@ -164,3 +164,6 @@ cython_debug/
 /.vs
 /.vscode
 /BRSGIS.Install
+/layer.source
+/sgis_plugin.sln
+/sgis_plugin.sln
