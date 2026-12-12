@@ -1,4 +1,4 @@
-from PyQt5.QtWidgets import QLineEdit, QCheckBox, QComboBox
+from qgis.PyQt.QtWidgets import QLineEdit, QCheckBox, QComboBox
 
 # nameField = None
 

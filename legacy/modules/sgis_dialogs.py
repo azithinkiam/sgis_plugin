@@ -103,7 +103,7 @@ def formatLL(l_l):
         return lat_lon
 
 def newParcel(self):
-    self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+    self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
     cLayer = self.iface.mapCanvas().currentLayer()
 
     self.selectLastFeature()
@@ -284,7 +284,7 @@ class sgis_newPlan(object):
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
     def run(self):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'New Plan',
@@ -555,7 +555,7 @@ class sgis_newJob_ORIGINAL(object):
 
     def run(self):
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'New Job',
@@ -645,7 +645,7 @@ class sgis_newJob_ORIGINAL(object):
                         self.iface.activeLayer().commitChanges()
 
                     else:
-                        QgsMessageLog.logMessage('Job creation will begin for multiple Parcels:',
+                        QgsMessageLog.logMessage('Job creation will begin for multiple parcels:',
                                                  'sGIS', level=Qgis.Info)
 
                         self.iface.actionCopyFeatures().trigger()
@@ -669,7 +669,7 @@ class sgis_newJob_ORIGINAL(object):
 
                     jobNo = self.vl.selectedFeatures()[0]
 
-                    job_num = jobNo["job_no"]
+                    job_num = jobNo["job_number"]
                     lat_lon0 = jobNo['lat_lon']
                     lat_lon = formatLL(lat_lon0)
 
@@ -947,7 +947,7 @@ class sgis_newLPJob(object):
 
         elif pType == 'P':
             self.poly = 2
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'New Supplemental (Parcel-based)',
@@ -1033,14 +1033,14 @@ class sgis_newLPJob(object):
                 county = source["LCOUNTY"]
                 map_bk_lot = source["MAP_LABEL"]
                 zip = source["LZIPCODE"]
-            elif aLayer == 'Parcels':
+            elif aLayer == 'parcels':
                 self.street = 'New Polygon Feature'
                 town = source["town"]
                 county = source["county"]
                 map_bk_lot = source["map_bk_lot"]
                 zip = source["zipcode"]
             elif aLayer == 'jobs':
-                self.street = source['job_no']
+                self.street = source['job_number']
             elif aLayer == 'supplementals':
                 self.street = 'New Polygon Feature'
             else:
@@ -1074,7 +1074,7 @@ class sgis_newLPJob(object):
 
                     QgsMessageLog.logMessage('Finalizing...', 'sGIS', level=Qgis.Info)
                     new_job = self.vl.selectedFeatures()[0]
-                    job_num = str(new_job["job_no"])
+                    job_num = str(new_job["job_number"])
 
                     if result == 1:
 
@@ -1197,7 +1197,7 @@ class sgis_newLPJob(object):
 
                                 self.selectLastFeature(self.iface.activeLayer())
                                 new_job = self.vl.selectedFeatures()[0]
-                                job_num = str(new_job["job_no"])
+                                job_num = str(new_job["job_number"])
 
                                 if result == 1:
 
@@ -1362,7 +1362,7 @@ class sgis_newLPJob(object):
                             self.selectLastFeature(self.iface.activeLayer())
 
                             new_job = self.vl.selectedFeatures()[0]
-                            job_num = str(new_job["job_no"])
+                            job_num = str(new_job["job_number"])
 
                     # <EXISTING.LINE.JOB>
                     else:
@@ -1389,7 +1389,7 @@ class sgis_newLPJob(object):
 
                             self.selectLastFeature(self.iface.activeLayer())
                             new_job = self.vl.selectedFeatures()[0]
-                            job_num = str(new_job["job_no"])
+                            job_num = str(new_job["job_number"])
 
                             if result == 1:
 
@@ -1670,7 +1670,7 @@ class sgis_newLPJob(object):
         try:
             self.selectLastFeature(self.vl)
             new_job = self.vl.selectedFeatures()[0]
-            job_num = str(new_job["job_no"])
+            job_num = str(new_job["job_number"])
 
         except Exception as e:
             QgsMessageLog.logMessage('FAIL FAIL FAIL!', 'sGIS', level=Qgis.Info)
@@ -1721,7 +1721,7 @@ class sgis_newLPJob(object):
             self.selectLastFeature(self.vl)
 
         new_job = self.vl.selectedFeatures()[0]
-        job_num = str(new_job["job_no"])
+        job_num = str(new_job["job_number"])
 
         try:
             self.updateAttribute(new_job, 'lat_lon', lat_lonF)
@@ -1734,7 +1734,7 @@ class sgis_newLPJob(object):
         self.updateAttribute(new_job, 'zipcode', zipCode)
         # self.updateAttribute(new_job, 'map_bk_lot', address)
         self.updateAttribute(new_job, 'area', '0.00')
-        self.updateAttribute(new_job, 'objectType', self.objectType)
+        self.updateAttribute(new_job, 'object_type', self.objectType)
 
         return 0
 
@@ -1977,7 +1977,7 @@ class sgis_newParcelSupp(object):
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
     def run(self, type):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'New Supplemental (Parcel-based)',
@@ -2030,7 +2030,7 @@ class sgis_newParcelSupp(object):
 
                 if msg.clickedButton() is create:
                     self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                    QgsMessageLog.logMessage('PLAN creation will begin for multiple Parcels:',
+                    QgsMessageLog.logMessage('PLAN creation will begin for multiple parcels:',
                                              'sGIS', level=Qgis.Info)
 
                     self.iface.actionCopyFeatures().trigger()
@@ -2129,7 +2129,7 @@ class sgis_newParcelSupp(object):
                         layer.select(f)
 
                     jobNo = self.vl.selectedFeatures()[0]
-                    kNo = jobNo["job_no"]
+                    kNo = jobNo["job_number"]
                     QgsMessageLog.logMessage('SuppNo: ' + str(kNo) + ' has been created and saved.',
                                              'sGIS', level=Qgis.Info)
                     lyr = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -2245,7 +2245,7 @@ class sgis_editJob(object):
                 return
         else:
             parcel = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = parcel["job_no"]
+            jobNo = parcel["job_number"]
 
             msg = QMessageBox()
             msg.setWindowTitle('Selection')
@@ -2300,7 +2300,7 @@ class sgis_editJob(object):
 
         try:
             parcel = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = parcel["job_no"]
+            jobNo = parcel["job_number"]
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Job')
@@ -2320,7 +2320,7 @@ class sgis_editJob(object):
                 self.iface.setActiveLayer(self.vl)
                 self.iface.actionToggleEditing().trigger()
                 self.active_edit()
-                QgsMessageLog.logMessage('JobNo:' + parcel["job_no"] + ' has been modified and saved.',
+                QgsMessageLog.logMessage('JobNo:' + parcel["job_number"] + ' has been modified and saved.',
                                          'sGIS', level=Qgis.Info)
 
                 self.vl = QgsProject.instance().mapLayersByName('contacts')[0]
@@ -2484,7 +2484,7 @@ class sgis_editSupp(object):
             pass
         try:
             supp = self.iface.activeLayer().selectedFeatures()[0]
-            suppNo = supp["job_no"]
+            suppNo = supp["job_number"]
             msg = QMessageBox()
             msg.setWindowTitle('Edit Supplemental')
             msg.setText('SuppNo: ' + suppNo + ' has been selected. Continue?')
@@ -2501,7 +2501,7 @@ class sgis_editSupp(object):
                 QgsMessageLog.logMessage('Launching form...', 'sGIS', level=Qgis.Info)
                 self.iface.actionToggleEditing().trigger()
                 self.active_edit()
-                QgsMessageLog.logMessage('SuppNo:' + supp["job_no"] + ' has been modified and saved.',
+                QgsMessageLog.logMessage('SuppNo:' + supp["job_number"] + ' has been modified and saved.',
                                          'sGIS', level=Qgis.Info)
 
                 lyr = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -3000,7 +3000,7 @@ class sgis_deleteFeature(object):
             parcel = self.iface.activeLayer().selectedFeatures()[0]
 
             if layerActive.name() == 'jobs':
-                jobNo = parcel["job_no"]
+                jobNo = parcel["job_number"]
                 msg = QMessageBox()
                 msg.setWindowTitle('DELETE Job')
                 msg.setText('JobNo: ' + jobNo + ' has been selected. Continue?\n\nNOTE: This action CANNOT be undone!')
@@ -3160,14 +3160,14 @@ class sgis_abutters(object):
         feat = self.iface.activeLayer().selectedFeatures()[0]
 
         lyr.changeAttributeValue(feat.id(), idx, feat['sid'])
-        lyr.changeAttributeValue(feat.id(), idx2, feat['job_no'])
+        lyr.changeAttributeValue(feat.id(), idx2, feat['job_number'])
         lyr.changeAttributeValue(feat.id(), idx3, feat['sid'])
         lyr.updateFields()
         self.iface.activeLayer().commitChanges()
 
         feat = self.iface.activeLayer().selectedFeatures()[0]
         referrer = feat['referrer']
-        referrerJ = feat['job_no']
+        referrerJ = feat['job_number']
         # mailingaddress = feat['mailingaddress']
         self.iface.actionToggleEditing().trigger()
         field_ids = []
@@ -3184,7 +3184,7 @@ class sgis_abutters(object):
         self.tmpLayer.updateFields()
         self.iface.activeLayer().commitChanges()
 
-        layer1 = QgsProject.instance().mapLayersByName('Parcels')[0]
+        layer1 = QgsProject.instance().mapLayersByName('parcels')[0]
         layer2 = QgsProject.instance().mapLayersByName('tmp_buffer')[0]
         layer3 = QgsProject.instance().mapLayersByName('abutters')[0]
         
@@ -3231,7 +3231,7 @@ class sgis_abutters(object):
         QgsProject.instance().removeMapLayer(layer2.id())
         self.iface.activeLayer().removeSelection()
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         self.iface.activeLayer().removeSelection()
 
@@ -3356,7 +3356,7 @@ class sgis_printFolderLabel(object):
         folderName = attribs["folder_name"]
         folderType = attribs["folder_type"]
         primaryContact = attribs["primary_contact"]
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobYear = '20' + jobNo[:2]
 
         if jobYear == year:
@@ -3524,7 +3524,7 @@ class sgis_printYellowSheet(object):
 
         date_requested = attribs["date_requested"]
         date_due = attribs["date_due"]
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         revNo = attribs["rev_no"]
         folder_name = attribs["folder_name"]
         mail_addr = attribs["contact_addr"]
@@ -3744,7 +3744,7 @@ class sgis_label_dialog(QDialog, Ui_sgis_label_form):
 
         folderName = attribs["folder_name"]
         folderType = attribs["folder_type"]
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobYear = '20' + jobNo[:2]
 
         if jobYear == year:
@@ -3900,7 +3900,7 @@ class sgis_printMapTable(object):
                                          exc_tb.tb_lineno) + ' ' + str(e))
                 return
 
-            jobNo = attribs["job_no"]
+            jobNo = attribs["job_number"]
             jobYear = '20' + jobNo[:2]
 
             if jobYear == year:
@@ -3965,7 +3965,7 @@ class sgis_printMapTable(object):
             perimeter = attribs["sPerimeter"]
             area = attribs["area"]
             planbook_page = attribs["planbook_page"]
-            referrerJ = attribs['job_no']
+            referrerJ = attribs['job_number']
             zipCode = attribs['zipcode']
 
             if str(zipCode) == 'NULL':
@@ -4264,10 +4264,10 @@ class sgis_printMapTable(object):
                         
             self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
             self.iface.setActiveLayer(self.vl)    
-            target_field = 'job_no' 
+            target_field = 'job_number' 
             condition = jobNo                   
             
-            #re-select job_no by attribute
+            #re-select job_number by attribute
             self.vl.selectByExpression(f"\"{target_field}\"='{condition}'")          
             self.iface.messageBar().clearWidgets()
                        
@@ -4311,7 +4311,7 @@ class sgis_printMapTable(object):
                                      exc_tb.tb_lineno) + ' ' + str(e))
             return
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         map_bk_lot = attribs["map_bk_lot"]
 
     def getRelatedWork(self, feature, cfg):
@@ -4332,7 +4332,7 @@ class sgis_printMapTable(object):
             self.context = QgsProcessingContext
 
             if self.iface.activeLayer().name() == 'jobs':
-                jobNo = feature['job_no']
+                jobNo = feature['job_number']
                 map_bk_lot = feature['map_bk_lot']
                 town = feature['town']
                 if str(map_bk_lot) == 'NULL':
@@ -4341,7 +4341,7 @@ class sgis_printMapTable(object):
                     # QgsMessageLog.logMessage('MAPBKLOT: ' + str(map_bk_lot), 'sGIS', level=Qgis.Info)
 
                     self.iface.actionToggleEditing().trigger()
-                    layerRelated.setSubsetString(u'"job_no" = \'%s\'' % (jobNo))
+                    layerRelated.setSubsetString(u'"job_number" = \'%s\'' % (jobNo))
                     listOfIds = [feat.id() for feat in layerRelated.getFeatures()]
                     layerRelated.dataProvider().deleteFeatures(listOfIds)
                     self.iface.activeLayer().commitChanges()
@@ -4356,7 +4356,7 @@ class sgis_printMapTable(object):
                     try:
                         processing.runAndLoadResults("qgis:intersection",
                                                  {'INPUT': varI,
-                                                  'INPUT_FIELDS': ['job_no', 'map_bk_lot'],
+                                                  'INPUT_FIELDS': ['job_number', 'map_bk_lot'],
                                                   'OUTPUT': 'memory:tmp_related',
                                                   'OVERLAY': layerPlans,
                                                   'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4368,7 +4368,7 @@ class sgis_printMapTable(object):
                     try:
                         processing.runAndLoadResults("qgis:intersection",
                                                      {'INPUT': varI,
-                                                      'INPUT_FIELDS': ['job_no', 'map_bk_lot'],
+                                                      'INPUT_FIELDS': ['job_number', 'map_bk_lot'],
                                                       'OUTPUT': 'memory:tmp_related',
                                                       'OVERLAY': layerJobs,
                                                       'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4381,7 +4381,7 @@ class sgis_printMapTable(object):
 
                         processing.runAndLoadResults("qgis:intersection",
                                                      {'INPUT': varI,
-                                                      'INPUT_FIELDS': ['job_no', 'map_bk_lot'],
+                                                      'INPUT_FIELDS': ['job_number', 'map_bk_lot'],
                                                       'OUTPUT': 'memory:tmp_related',
                                                       'OVERLAY': layerSupps,
                                                       'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4410,7 +4410,7 @@ class sgis_printMapTable(object):
                 # getRelated PLANS for ABUTTER feature
                 processing.runAndLoadResults("qgis:intersection",
                                              {'INPUT': varI,
-                                              'INPUT_FIELDS': ['job_no', 'map_bk_lot', 'town_parcels'],
+                                              'INPUT_FIELDS': ['job_number', 'map_bk_lot', 'town_parcels'],
                                               'OUTPUT': 'memory:tmp_related',
                                               'OVERLAY': layerPlans,
                                               'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4420,7 +4420,7 @@ class sgis_printMapTable(object):
 
                 processing.runAndLoadResults("qgis:intersection",
                                              {'INPUT': varI,
-                                              'INPUT_FIELDS': ['job_no', 'map_bk_lot', 'town'],
+                                              'INPUT_FIELDS': ['job_number', 'map_bk_lot', 'town'],
                                               'OUTPUT': 'memory:tmp_related',
                                               'OVERLAY': layerJobs,
                                               'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4429,7 +4429,7 @@ class sgis_printMapTable(object):
                 self.addRelated(0)
                 processing.runAndLoadResults("qgis:intersection",
                                              {'INPUT': varI,
-                                              'INPUT_FIELDS': ['job_no', 'map_bk_lot', 'town'],
+                                              'INPUT_FIELDS': ['job_number', 'map_bk_lot', 'town'],
                                               'OUTPUT': 'memory:tmp_related',
                                               'OVERLAY': layerSupps,
                                               'OVERLAY_FIELDS': ['plan_no', 'job', 'old_plan']
@@ -4496,7 +4496,7 @@ class sgis_printMapTable(object):
 
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.iface.setActiveLayer(self.vl)
-        jobNo = feat['job_no']
+        jobNo = feat['job_number']
         self.town = feat['town']
         layerRelated = QgsProject.instance().mapLayersByName('relatedwork')[0]
         relatedWork = []
@@ -4506,10 +4506,10 @@ class sgis_printMapTable(object):
         pval = ''
         pNo = 0
 
-        layerRelated.setSubsetString(u'"job_no" = \'%s\'' % (jobNo))
-        exp = QgsExpression(u'"job_no" = \'%s\'' % (jobNo))
+        layerRelated.setSubsetString(u'"job_number" = \'%s\'' % (jobNo))
+        exp = QgsExpression(u'"job_number" = \'%s\'' % (jobNo))
         request = QgsFeatureRequest(exp)
-        request.setSubsetOfAttributes(['job_no', 'old_plan'], layerRelated.fields())
+        request.setSubsetOfAttributes(['job_number', 'old_plan'], layerRelated.fields())
         request.setFlags(QgsFeatureRequest.NoGeometry)
 
         for feat in layerRelated.getFeatures(request):
@@ -4687,7 +4687,7 @@ class sgis_printContacts(object):
                                      exc_tb.tb_lineno) + ' ' + str(e))
             return
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobYear = '20' + jobNo[:2]
 
         if jobYear == year:
@@ -4820,7 +4820,7 @@ class sgis_printEstimates(object):
         r.formula = ['$I1="A"']
         ws.conditional_formatting.add("A1:I9999", r)
 
-        ws['A1'] = 'job_no'
+        ws['A1'] = 'job_number'
         ws['B1'] = 'rev_no'
         ws['C1'] = 'job_type'
         ws['D1'] = 'client_name'
@@ -4835,10 +4835,10 @@ class sgis_printEstimates(object):
             cell.font = hdrfont
 
         def get_jobNo(j):
-            return j['job_no']
+            return j['job_number']
 
         def makeRow(active, j, ws):
-            job_no = str(j["job_no"])
+            job_number = str(j["job_number"])
             rev_no = str(j["rev_no"])
             job_type = str(j["job_type"])
             client_name = str(j["client_name"])
@@ -4846,7 +4846,7 @@ class sgis_printEstimates(object):
             locus_addr = str(j["locus_addr"])
             folder_name = str(j["folder_name"])
             date_requested = str(j["date_requested"])
-            row = job_no + "|" + rev_no + "|" + job_type + "|" + client_name \
+            row = job_number + "|" + rev_no + "|" + job_type + "|" + client_name \
                   + "|" + town + "|" + locus_addr + "|" + folder_name + "|" + date_requested + "|" + active
             return row
 
@@ -4947,7 +4947,7 @@ class sgis_printMapView(object):
                                      exc_tb.tb_lineno) + ' ' + str(e))
             return
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobType = attribs["job_type"]
         jobSubType = attribs["jobSubtype"]
         county = attribs["county"]
@@ -4975,12 +4975,12 @@ class sgis_printMapView(object):
         cfile = str(jipath) + "\\" + jobNo + "_MapView_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".pdf"
      
-        # enable abutters print style | filter: reffererj = job_no
+        # enable abutters print style | filter: reffererj = job_number
         self.vl = QgsProject.instance().mapLayersByName('abutters')[0]
         self.vl.loadNamedStyle(aprn)
         self.vl.setSubsetString('"referrerj"=\'%s\'' % jobNo)
 
-        # enable jobs print style | filter: job_no = job_no
+        # enable jobs print style | filter: job_number = job_number
 
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.vl.selectAll()
@@ -4991,7 +4991,7 @@ class sgis_printMapView(object):
         self.ol = QgsProject.instance().mapLayersByName('output')[0]
 
         self.vl.loadNamedStyle(jprn)
-        self.vl.setSubsetString('"job_no"=\'%s\'' % jobNo)
+        self.vl.setSubsetString('"job_number"=\'%s\'' % jobNo)
         currentScale = self.iface.mapCanvas().scale()
 
         # generate output
@@ -5292,7 +5292,7 @@ class sgis_printSiteMap(object):
 
         ids = [attribs.id()]
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobYear = '20' + jobNo[:2]
 
         if jobYear == year:
@@ -5302,7 +5302,7 @@ class sgis_printSiteMap(object):
 
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.iface.setActiveLayer(self.vl)
-        self.vl.setSubsetString('"job_no"=\'%s\'' % jobNo)
+        self.vl.setSubsetString('"job_number"=\'%s\'' % jobNo)
 
         path = os.path.join(jobsPath, year, jobNo)
         dwgpath = os.path.join(path, "dwg")
@@ -5490,7 +5490,7 @@ class sgis_search(object):
 
             self.killRelation(pLayer, cLayer)
             
-            cols = ('job_no','rev_no','job_type','jobSubtype','map_bk_lot','old_plan_no','job_desc','client_name','folder_name',
+            cols = ('job_number','rev_no','job_type','jobSubtype','map_bk_lot','old_plan_no','job_desc','client_name','folder_name',
                     'client_role','contact_type','contact_addr','client_name','locus_addr','town','planbook_page',
                     'estimate','active','pins_set','date_recorded', 'completed')
 
@@ -5507,7 +5507,7 @@ class sgis_search(object):
 
         elif vLayer.name() == 'supplementals':
             
-            cols = ('job_no','rev_no','job_type','map_bk_lot','old_plan_no','job_desc','client_name','folder_name',
+            cols = ('job_number','rev_no','job_type','map_bk_lot','old_plan_no','job_desc','client_name','folder_name',
                     'client_role','contact_type','contact_addr','client_name','locus_addr','town','planbook_page',
                     'estimate','active','pins_set','date_recorded','old_plan','job','folder_type','supp_type',
                     'document_subtype','design_type','map_type','map_subtype','pls_no','author', 'completed')
@@ -5553,7 +5553,7 @@ class sgis_search(object):
                     # fieldIndex = vLayer.fields().indexFromName(c.name())
                     # vLayer.setEditorWidgetSetup(fieldIndex, editor_widget_setup)
 
-        elif vLayer.name() == 'Parcels':
+        elif vLayer.name() == 'parcels':
             cols = ('town', 'county', 'map_bk_lot','locus_address', 'owner1','rawdeeds', 'proplocnum', 'prop_loc')
             columns = vLayer.fields()
             editor_widget_setup = QgsEditorWidgetSetup('Hidden', {})
@@ -5638,7 +5638,7 @@ class sgis_bulkMapExport(object):
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
     def run(self):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'Select Feature(s)',
@@ -5742,7 +5742,7 @@ class sgis_planImportXLSX(object):
         self.action.trigger()
 
     def run(self):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -5841,7 +5841,7 @@ class sgis_planImportXLSX(object):
                             geom = geom.combine(feat.geometry())
 
                 except Exception as e:
-                    self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+                    self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
                     self.vl.setSubsetString('gid > 1')
                     self.vl.selectByIds([])
                     exc_type, exc_obj, exc_tb = sys.exc_info()
@@ -5932,7 +5932,7 @@ class sgis_planImportXLSX(object):
                 self.iface.actionToggleEditing().trigger()
                 QGuiApplication.restoreOverrideCursor()
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.vl.setSubsetString('gid > 1')
         self.vl.selectByIds([])
 
@@ -6108,7 +6108,7 @@ class sgis_suppImportXLSX(object):
 
     def run(self):
         global idsToSel
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -6137,7 +6137,7 @@ class sgis_suppImportXLSX(object):
             idValue = plan[0]
             size_num = plan[1]
             file_num = plan[2]
-            job_no = plan[3]
+            job_number = plan[3]
             name = plan[4]
             address = plan[5]
             townLA = plan[6]
@@ -6246,8 +6246,8 @@ class sgis_suppImportXLSX(object):
 
             sid = newF['sid']
 
-            idx = dataProvider.fieldNameIndex('job_no')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no)
+            idx = dataProvider.fieldNameIndex('job_number')
+            self.vl.changeAttributeValue(newF.id(), idx, job_number)
             idx = dataProvider.fieldNameIndex('client_name')
             self.vl.changeAttributeValue(newF.id(), idx, name)
             idx = dataProvider.fieldNameIndex('locus_addr')
@@ -6273,9 +6273,9 @@ class sgis_suppImportXLSX(object):
             idx = dataProvider.fieldNameIndex('objectid')
             self.vl.changeAttributeValue(newF.id(), idx, idsToSel[0])
             idx = dataProvider.fieldNameIndex('plan_no')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no)
+            self.vl.changeAttributeValue(newF.id(), idx, job_number)
             idx = dataProvider.fieldNameIndex('old_plan')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no + ' (' + job_type + ')')
+            self.vl.changeAttributeValue(newF.id(), idx, job_number + ' (' + job_type + ')')
             idx = dataProvider.fieldNameIndex('lat_lon')
             self.vl.changeAttributeValue(newF.id(), idx, lat_lon)
 
@@ -6463,7 +6463,7 @@ class sgis_jobImportXLSX(object):
 
     def run(self):
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -6508,7 +6508,7 @@ class sgis_jobImportXLSX(object):
 
         for job in allJobs:
 
-            job_no = job[0]
+            job_number = job[0]
             name = job[1]
             address = job[2]
             town = job[3]
@@ -6518,7 +6518,7 @@ class sgis_jobImportXLSX(object):
             job_type = job[5]
             map_bk_lot = job[6]
 
-            QgsMessageLog.logMessage('IMPORTING | ' + str(job_no) + '...', 'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('IMPORTING | ' + str(job_number) + '...', 'sGIS', level=Qgis.Info)
 
             try:
                 sDate = datetime.datetime.strptime(date, '%m/%d/%Y')
@@ -6528,17 +6528,17 @@ class sgis_jobImportXLSX(object):
             except Exception:
                 pass
 
-            jLayer.setSubsetString("job_no = '{}' ".format(job_no))
+            jLayer.setSubsetString("job_number = '{}' ".format(job_number))
             jIt = jLayer.getFeatures()
 
             for j in jIt:
 
-                if job_no == j['job_no']:
-                    QgsMessageLog.logMessage('WARNING | ' + str(job_no) + ' ALREADY EXISTS in DB!', 'sGIS',
+                if job_number == j['job_number']:
+                    QgsMessageLog.logMessage('WARNING | ' + str(job_number) + ' ALREADY EXISTS in DB!', 'sGIS',
                                              level=Qgis.Info)
                     jLayer.setSubsetString("id > 1")
 
-                    reply = QMessageBox.question(self.iface.mainWindow(), str(job_no) + ' ALREADY EXISTS!',
+                    reply = QMessageBox.question(self.iface.mainWindow(), str(job_number) + ' ALREADY EXISTS!',
                                                  'A duplicate will be created in GIS.  Continue?',
                                                  QMessageBox.Ok, QMessageBox.Cancel)
                     if reply == QMessageBox.Ok:
@@ -6547,7 +6547,7 @@ class sgis_jobImportXLSX(object):
                     else:
                         jLayer.setSubsetString("id > 1")
                         self.iface.setActiveLayer(jLayer)
-                        QgsMessageLog.logMessage('CANCELLED | ' + str(job_no) + ' import process aborted.', 'sGIS',
+                        QgsMessageLog.logMessage('CANCELLED | ' + str(job_number) + ' import process aborted.', 'sGIS',
                                                  level=Qgis.Info)
                         return
 
@@ -6649,8 +6649,8 @@ class sgis_jobImportXLSX(object):
 
                 sid = newF['sid']
 
-                idx = dataProvider.fieldNameIndex('job_no')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no)
+                idx = dataProvider.fieldNameIndex('job_number')
+                self.vl.changeAttributeValue(newF.id(), idx, job_number)
                 idx = dataProvider.fieldNameIndex('locus_addr')
                 self.vl.changeAttributeValue(newF.id(), idx, address)
                 idx = dataProvider.fieldNameIndex('town')
@@ -6670,9 +6670,9 @@ class sgis_jobImportXLSX(object):
                 idx = dataProvider.fieldNameIndex('objectid')
                 self.vl.changeAttributeValue(newF.id(), idx, idsToSel[0])
                 idx = dataProvider.fieldNameIndex('plan_no')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no)
+                self.vl.changeAttributeValue(newF.id(), idx, job_number)
                 idx = dataProvider.fieldNameIndex('old_plan')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no + ' (' + job_type + ')')
+                self.vl.changeAttributeValue(newF.id(), idx, job_number + ' (' + job_type + ')')
                 idx = dataProvider.fieldNameIndex('lat_lon')
                 self.vl.changeAttributeValue(newF.id(), idx, lat_lon)
 
@@ -6723,7 +6723,7 @@ class sgis_jobImportXLSX(object):
                 exc_type, exc_obj, exc_tb = sys.exc_info()
                 fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
 
-                QgsMessageLog.logMessage('ERROR: | ' + str(job_no) + ' with ' + str(maps[x]) + ' | ' + 'Details: '
+                QgsMessageLog.logMessage('ERROR: | ' + str(job_number) + ' with ' + str(maps[x]) + ' | ' + 'Details: '
                                          + str(exc_type) + ' ' + str(fname) + ' ' + str(exc_tb.tb_lineno)
                                          + ' ' + str(e), 'sGIS', level=Qgis.Info)
 
@@ -6857,7 +6857,7 @@ class sgis_moveJob(object):
                 return
         else:
             job = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = job["job_no"]
+            jobNo = job["job_number"]
             msg = QMessageBox()
             msg.setWindowTitle('SELECT Job')
             msg.setText(str(jobNo) + ' is selected. Do you want to move that selection or choose a new selection?')
@@ -6910,7 +6910,7 @@ class sgis_moveJob(object):
 
         try:
             job = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = job["job_no"]
+            jobNo = job["job_number"]
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Job')
@@ -6946,15 +6946,15 @@ class sgis_moveJob(object):
             self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
             self.iface.setActiveLayer(self.vl)
             self.oldF = self.vl.selectedFeatures()[0]
-            self.job_no = self.oldF['job_no']
-            self.featureType = self.oldF['objectType']
+            self.job_number = self.oldF['job_number']
+            self.featureType = self.oldF['object_type']
             self.attrs = self.oldF.attributes()
 
             QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
-            QgsMessageLog.logMessage('SOURCE: ' + self.job_no + ' has been selected.', 'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('SOURCE: ' + self.job_number + ' has been selected.', 'sGIS', level=Qgis.Info)
 
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
@@ -7058,7 +7058,7 @@ class sgis_moveJob(object):
             self.selectLastFeature()
             self.newF = self.vl.selectedFeatures()[0]
 
-            job_no2 = self.newF['job_no']
+            job_no2 = self.newF['job_number']
             lat_lon = self.newF['lat_lon']
             job_id2 = self.newF['sid']
 
@@ -7094,7 +7094,7 @@ class sgis_moveJob(object):
             try:
 
                 self.job_sid = self.oldF['sid']
-                job_no = self.oldF['job_no']
+                job_number = self.oldF['job_number']
                 self.job_id = self.oldF.id()
                 self.vl = QgsProject.instance().mapLayersByName('contacts')[0]
                 self.iface.setActiveLayer(self.vl)
@@ -7138,7 +7138,7 @@ class sgis_moveJob(object):
                 sql_update_query = """SELECT setval('brs_jobs_id_seq', """ + str(currval) + """, true); """
                 cursor.execute(sql_update_query)
                 connection.commit()
-                sql_update_query = """DELETE from abutters where referrerj = '""" + str(job_no) + """';"""
+                sql_update_query = """DELETE from abutters where referrerj = '""" + str(job_number) + """';"""
                 cursor.execute(sql_update_query)
                 connection.commit()
 
@@ -7325,14 +7325,14 @@ class sgis_movePlan(object):
             self.vl = QgsProject.instance().mapLayersByName('plans')[0]
             self.iface.setActiveLayer(self.vl)
             self.oldF = self.vl.selectedFeatures()[0]
-            self.job_no = self.oldF['plan_no']
+            self.job_number = self.oldF['plan_no']
             self.attrs = self.oldF.attributes()
 
             QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
-            QgsMessageLog.logMessage('SOURCE: ' + self.job_no + ' has been selected.', 'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('SOURCE: ' + self.job_number + ' has been selected.', 'sGIS', level=Qgis.Info)
 
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
@@ -7570,7 +7570,7 @@ class sgis_moveSupp(object):
 
         try:
             parcel = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = parcel["job_no"]
+            jobNo = parcel["job_number"]
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Supplemental')
@@ -7606,7 +7606,7 @@ class sgis_moveSupp(object):
             self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
             self.iface.setActiveLayer(self.vl)
             self.oldF = self.vl.selectedFeatures()[0]
-            self.job_no = self.oldF['job_no']
+            self.job_number = self.oldF['job_number']
             self.oldSuppType = self.oldF['supp_type']
             self.oldID = self.oldF['id']
             self.attrs = self.oldF.attributes()
@@ -7614,7 +7614,7 @@ class sgis_moveSupp(object):
             QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
 
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
@@ -7733,7 +7733,7 @@ class sgis_moveSupp(object):
 
                 self.newF = self.vl.selectedFeatures()[0]
 
-                job_no2 = self.newF['job_no']
+                job_no2 = self.newF['job_number']
                 lat_lon = self.newF['lat_lon']
                 job_id2 = self.newF['sid']
 
@@ -7808,7 +7808,7 @@ class sgis_parcel(object):
 
     def run(self):
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
         cLayer.featureAdded.connect(self.feature_added)
@@ -7883,7 +7883,7 @@ class sgis_exportDXF(object):
                 return
         else:
             feat = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = str(feat["job_no"])
+            jobNo = str(feat["job_number"])
 
             msg = QMessageBox()
             msg.setWindowTitle('Selection')
@@ -7956,7 +7956,7 @@ class sgis_exportDXF(object):
 
         try:
             feat = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = str(feat["job_no"])
+            jobNo = str(feat["job_number"])
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Job')
@@ -8025,7 +8025,7 @@ class sgis_exportDXF(object):
 
                 aZoneLayer = QgsProject.instance().mapLayersByName('S_Fld_Haz_Ar')[0]
                 veZoneLayer = QgsProject.instance().mapLayersByName('S_Fld_Haz_Ar VE')[0]
-                parcelsLayer = QgsProject.instance().mapLayersByName('Parcels')[0]
+                parcelsLayer = QgsProject.instance().mapLayersByName('parcels')[0]
                 hat2015Layer = QgsProject.instance().mapLayersByName('HAT_2015')[0]
                 rdsLayer = QgsProject.instance().mapLayersByName('ng911rdss')[0]
                 self.slopeLayer = \
@@ -8373,7 +8373,7 @@ class sgis_exportDXF(object):
         self.vl = inputLayer
         outputLayer = QgsProject.instance().mapLayersByName('output')[0]
 
-        if self.vl == QgsProject.instance().mapLayersByName('Parcels')[0]:
+        if self.vl == QgsProject.instance().mapLayersByName('parcels')[0]:
             self.vl.setSubsetString("town = '{}' ".format(town))
 
         if self.vl == QgsProject.instance().mapLayersByName('ng911rdss')[0]:
@@ -8387,7 +8387,7 @@ class sgis_exportDXF(object):
                                       'OVERLAY': outputLayer,
                                       }, feedback=self.fb)
 
-        if self.vl == QgsProject.instance().mapLayersByName('Parcels')[0]:
+        if self.vl == QgsProject.instance().mapLayersByName('parcels')[0]:
             self.vl.setSubsetString("")
 
         if self.vl == QgsProject.instance().mapLayersByName('ng911rdss')[0]:
@@ -8466,7 +8466,7 @@ class sgis_exportPotree(object):
                 return
         else:
             job = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = job["job_no"]
+            jobNo = job["job_number"]
             msg = QMessageBox()
             msg.setWindowTitle('SELECT Job')
             msg.setText(str(jobNo) + ' is selected. Do you want to export that selection or choose a new selection?')
@@ -8533,7 +8533,7 @@ class sgis_exportPotree(object):
 
         try:
             feat = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = str(feat["job_no"])
+            jobNo = str(feat["job_number"])
             import datetime
             import subprocess
             year = datetime.datetime.today().strftime('%Y')
@@ -8835,7 +8835,7 @@ class sgis_exportCAD(object):
                                      exc_tb.tb_lineno) + ' ' + str(e))
             return
                    
-          jobNo = str(feat["job_no"])
+          jobNo = str(feat["job_number"])
           town = str(feat["town"])
           self.iface.actionSelect().trigger()
           p = QgsProject.instance()
@@ -8924,7 +8924,7 @@ class sgis_exportCAD(object):
 
         aZoneLayer = QgsProject.instance().mapLayersByName('S_Fld_Haz_Ar')[0]
         veZoneLayer = QgsProject.instance().mapLayersByName('S_Fld_Haz_Ar VE')[0]
-        parcelsLayer = QgsProject.instance().mapLayersByName('Parcels')[0]
+        parcelsLayer = QgsProject.instance().mapLayersByName('parcels')[0]
         hat2015Layer = QgsProject.instance().mapLayersByName('HAT_2015')[0]
         rdsLayer = QgsProject.instance().mapLayersByName('ng911rdss')[0]
         self.slopeLayer = \
@@ -9278,7 +9278,7 @@ class sgis_exportCAD(object):
         self.vl = inputLayer
         outputLayer = QgsProject.instance().mapLayersByName('output')[0]
 
-        if self.vl == QgsProject.instance().mapLayersByName('Parcels')[0]:
+        if self.vl == QgsProject.instance().mapLayersByName('parcels')[0]:
             self.vl.setSubsetString("town = '{}' ".format(town))
 
         if self.vl == QgsProject.instance().mapLayersByName('ng911rdss')[0]:
@@ -9292,7 +9292,7 @@ class sgis_exportCAD(object):
                                       'OVERLAY': outputLayer,
                                       }, feedback=self.fb)
 
-        if self.vl == QgsProject.instance().mapLayersByName('Parcels')[0]:
+        if self.vl == QgsProject.instance().mapLayersByName('parcels')[0]:
             self.vl.setSubsetString("")
 
         if self.vl == QgsProject.instance().mapLayersByName('ng911rdss')[0]:
@@ -9320,7 +9320,7 @@ class cleanupCAD(object):
                                    exc_tb.tb_lineno) + ' ' + str(e))
           return
                    
-        jobNo = str(feat["job_no"])
+        jobNo = str(feat["job_number"])
 
         import datetime
         year = datetime.datetime.today().strftime('%Y')     

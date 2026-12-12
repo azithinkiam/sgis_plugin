@@ -13,10 +13,6 @@
   <property name="windowTitle">
    <string> BRS_GIS Job DataViewer v1.0</string>
   </property>
-  <property name="windowIcon">
-   <iconset>
-    <normaloff>:/images/pglogo.png</normaloff>:/images/pglogo.png</iconset>
-  </property>
   <widget class="QLabel" name="background">
    <property name="geometry">
     <rect>
@@ -415,7 +411,7 @@
     </rect>
    </property>
    <property name="text">
-    <string>Town (Parcels):</string>
+    <string>Town (parcels):</string>
    </property>
   </widget>
   <widget class="QLineEdit" name="town_parcels">
@@ -664,8 +660,6 @@
   <tabstop>map_bk_lot</tabstop>
   <tabstop>town_parcels</tabstop>
  </tabstops>
- <resources>
-  <include location="C:/BRS_GIS/!QT/DEV/login_wip/login_resources.qrc"/>
- </resources>
+ <resources/>
  <connections/>
 </ui>

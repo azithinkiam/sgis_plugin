@@ -1,13 +1,14 @@
 ﻿from builtins import object
-from PyQt5.QtCore import QCoreApplication
-from PyQt5.QtWidgets import QAction, QMenu, QToolBar
-from PyQt5.QtGui import QIcon
+from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtWidgets import QAction, QMenu, QToolBar
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtXml import QDomDocument
 import os
+import zipfile
 
 from .sgis_dialogs import *
 from .sgis_outputs import *
 from .sgis_cad import *
-from .sgis_plans import *
 from .sgis_jobs import *
 from .sgis_supps import *
 from .sgis_imports import *
@@ -15,7 +16,9 @@ from .sgis_abutters import *
 from .sgis_search import *
 from .sgis_utils import *
 from .sgis_dev import *
-from .sgis_printMapTable import sgis_printMapTable
+from .sgis_job_folder_ui import select_jobs_root
+from .sgis_printMapTable import close_excel_session, sgis_printMapTable
+from qgis.core import Qgis, QgsMessageLog, QgsProject, QgsMapLayer, QgsReadWriteContext
 
 ICON_PATHS = {
     "create": "icons/create.svg",
@@ -59,7 +62,57 @@ class sgis_menu(object):
             m.setIcon(icon(icon_name))
         return m
 
+    def restore_saved_output_symbology(self):
+        project = QgsProject.instance()
+        layers = [layer for layer in project.mapLayers().values()
+                  if layer.name() in ('jobs', 'abutters')]
+        if not layers:
+            return
+        try:
+            filename = project.fileName()
+            if not filename:
+                raise RuntimeError('Save the QGIS project before restoring saved symbology.')
+            if filename.lower().endswith('.qgz'):
+                with zipfile.ZipFile(filename) as archive:
+                    entries = [name for name in archive.namelist()
+                               if name.lower().endswith('.qgs')]
+                    if len(entries) != 1:
+                        raise RuntimeError('The project archive must contain one QGS project.')
+                    contents = archive.read(entries[0])
+            else:
+                with open(filename, 'rb') as source:
+                    contents = source.read()
+            document = QDomDocument()
+            result = document.setContent(contents)
+            if not (result[0] if isinstance(result, tuple) else result):
+                raise RuntimeError('Could not read the saved QGIS project XML.')
+            saved_layers = {}
+            nodes = document.elementsByTagName('maplayer')
+            for index in range(nodes.count()):
+                node = nodes.at(index).toElement()
+                saved_layers[node.firstChildElement('id').text()] = node
+            context = QgsReadWriteContext()
+            context.setPathResolver(project.pathResolver())
+            categories = (QgsMapLayer.StyleCategory.Symbology
+                          | QgsMapLayer.StyleCategory.Labeling)
+            for layer in layers:
+                node = saved_layers.get(layer.id())
+                if node is None:
+                    message = '{} is not in the saved project; its style was retained.'.format(layer.name())
+                    QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Warning)
+                    self.iface.messageBar().pushWarning('Saved Symbology', message)
+                    continue
+                if not layer.readSymbology(node, '', context, categories):
+                    raise RuntimeError('Could not restore saved symbology for {}.'.format(layer.name()))
+                layer.triggerRepaint()
+                self.iface.layerTreeView().refreshLayerSymbology(layer.id())
+            self.iface.mapCanvas().refresh()
+        except (OSError, zipfile.BadZipFile, RuntimeError) as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
+            self.iface.messageBar().pushWarning('Saved Symbology', str(error))
+
     def initGui(self):
+        self.restore_saved_output_symbology()
         # Prep
         self.prep_dialog = sgis_prep(self.iface)
         self.prep_dialog.initGui()
@@ -77,19 +130,12 @@ class sgis_menu(object):
         self.job_menu = self.create_menu("create", "&Job")
         self.new_menu.addMenu(self.job_menu)
 
-        self.plan_menu = self.create_menu("create", "&Plan")
-        self.new_menu.addMenu(self.plan_menu)
-
         self.supp_menu = self.create_menu("create", "&Supplemental")
         self.new_menu.addMenu(self.supp_menu)
 
         # Job actions
         self.job_menu.addAction(self.create_action("create", "&Parcel-based", self.newJob))
         self.job_menu.addAction(self.create_action("create", "&Line/Freehand-based", self.newLPJob))
-
-        # Plan actions
-        self.plan_menu.addAction(self.create_action("create", "&Parcel-based", self.newPlan))
-        self.plan_menu.addAction(self.create_action("create", "&Freehand", self.newFreehandPlan))
 
         # Supplemental actions
         self.supp_menu.addAction(self.create_action("create", "&Parcel-based", self.setSuppTypeP))
@@ -100,7 +146,7 @@ class sgis_menu(object):
         self.job_menu.addMenu(self.output_entry_menu)
         self.output_entry_menu.addAction(self.create_action("face", "Print &Folder Face Label", self.printFolderLabel))
         self.output_entry_menu.addAction(self.create_action("yellow", "Print &YellowSheet", self.printYellowSheet))
-        self.output_entry_menu.addAction(self.create_action("label", "Print Folder &Label", self.printFolderLabel))
+        self.output_entry_menu.addAction(self.create_action("label", "Print Folder &Label", self.printFolderLabel2))
         self.output_entry_menu.addAction(self.create_action("maptable", "Print &MapTable", self.printMapTable))
         self.output_entry_menu.addAction(self.create_action("user", "Print &Contacts", self.printContacts))
         self.output_entry_menu.addAction(self.create_action("mv", "Print &MapView", self.printMapView))
@@ -114,11 +160,10 @@ class sgis_menu(object):
         self.sgis_add_submenu(self.edit_menu)
         self.edit_menu.addAction(self.create_action("edit", "&Edit Job", self.editJob))
         self.edit_menu.addAction(self.create_action("edit", "&Edit Supplemental", self.editSupp))
-        self.edit_menu.addAction(self.create_action("edit", "&Edit Plan", self.editPlan))
 
         self.delete_menu = self.create_menu("edit", "&Delete")
         self.sgis_add_submenu(self.delete_menu)
-        self.delete_menu.addAction(self.create_action("edit", "&Delete Feature (Job/Plan/Supp)", self.deleteFeature))
+        self.delete_menu.addAction(self.create_action("edit", "&Delete Feature (Job/Supplemental)", self.deleteFeature))
 
         # Search menu
         self.search_menu = self.create_menu("search", "&Search")
@@ -129,9 +174,9 @@ class sgis_menu(object):
         # Utilities menu
         self.util_menu = self.create_menu("util", "&Utilities")
         self.sgis_add_submenu(self.util_menu)
+        self.util_menu.addAction(self.create_action("util", "Set Jobs Root Folder", self.setJobsRoot))
         self.util_menu.addAction(self.create_action("util", "Print &Estimates List", self.printEstimates))
         self.util_menu.addAction(self.create_action("util", "&MOVE Job", self.moveJob))
-        self.util_menu.addAction(self.create_action("util", "&MOVE Plan", self.movePlan))
         self.util_menu.addAction(self.create_action("util", "M&OVE Supplemental", self.moveSupp))
         self.util_menu.addAction(self.create_action("freehand", "&Freehand Select/map_bk_lots to Clipboard", self.bulkExport))
         self.util_menu.addAction(self.create_action("buffers", "&Generate Abutter Owner Info Within Buffer (ft)", self.buffer))
@@ -144,6 +189,9 @@ class sgis_menu(object):
         # self.sToolBar.addAction(self.prep_action)
 
     def unload(self):
+        close_excel_session()
+        if hasattr(self, 'editJob_dialog'):
+            self.editJob_dialog.stop_selection()
         if self.sgis_menu is not None:
             self.iface.mainWindow().menuBar().removeAction(self.sgis_menu.menuAction())
 
@@ -152,9 +200,19 @@ class sgis_menu(object):
         self.prep_dialog = sgis_prep(self.iface)
         self.prep_dialog.initGui()
 
+    def setJobsRoot(self):
+        select_jobs_root(self.iface)
+
     def abutters(self):
         self.sgis_abutters = sgis_abutters(self.iface)
-        self.sgis_abutters.run()
+        try:
+            count = self.sgis_abutters.run(add_missing=True)
+        except RuntimeError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+            self.iface.messageBar().pushCritical('Abutters', str(error))
+            return
+        self.iface.messageBar().pushSuccess('Abutters',
+                                            'Added {} missing abutter(s); existing abutters were retained.'.format(count))
 
     def dev(self):
         self.sgis_dev = sgis_dev(self.iface)
@@ -164,25 +222,10 @@ class sgis_menu(object):
         self.buffer_dialog = sgis_buffer_dialog(self.iface)
         self.buffer_dialog.show()
 
-    def newPlan(self):
-        QgsMessageLog.logMessage('Launching new plan...', 'sGIS', level=Qgis.Info)
-        self.newPlan_dialog = sgis_newPlan(self.iface)
-        self.newPlan_dialog.initGui()
-
-    def newFreehandPlan(self):
-        QgsMessageLog.logMessage('Launching new freehand plan...', 'sGIS', level=Qgis.Info)
-        self.newFreehandPlan_dialog = sgis_newFreehandPlan(self.iface)
-        self.newFreehandPlan_dialog.initGui()
-
     def moveJob(self):
         QgsMessageLog.logMessage('Launching moveJob utility...', 'sGIS', level=Qgis.Info)
         self.moveJob_dialog = sgis_moveJob(self.iface)
         self.moveJob_dialog.initGui()
-
-    def movePlan(self):
-        QgsMessageLog.logMessage('Launching movePlan utility...', 'sGIS', level=Qgis.Info)
-        self.movePlan_dialog = sgis_movePlan(self.iface)
-        self.movePlan_dialog.initGui()
 
     def moveSupp(self):
         QgsMessageLog.logMessage('Launching moveSupplemental utility...', 'sGIS', level=Qgis.Info)
@@ -206,6 +249,8 @@ class sgis_menu(object):
 
     def editJob(self):
         QgsMessageLog.logMessage('Editing Existing Job...', 'sGIS', level=Qgis.Info)
+        if hasattr(self, 'editJob_dialog'):
+            self.editJob_dialog.stop_selection()
         self.editJob_dialog = sgis_editJob(self.iface)
         self.editJob_dialog.initGui()
 
@@ -213,11 +258,6 @@ class sgis_menu(object):
         QgsMessageLog.logMessage('Editing Existing Supplemental...', 'sGIS', level=Qgis.Info)
         self.editSupp_dialog = sgis_editSupp(self.iface)
         self.editSupp_dialog.initGui()
-
-    def editPlan(self):
-        QgsMessageLog.logMessage('Editing Existing Plan...', 'sGIS', level=Qgis.Info)
-        self.editPlan_dialog = sgis_editPlan(self.iface)
-        self.editPlan_dialog.initGui()
 
     def search(self):
         QgsMessageLog.logMessage('Launching search...', 'sGIS', level=Qgis.Info)
@@ -233,6 +273,11 @@ class sgis_menu(object):
         QgsMessageLog.logMessage('Generating YellowSheet...', 'sGIS', level=Qgis.Info)
         self.printYellowSheet_dialog = sgis_printYellowSheet(self.iface)
         self.printYellowSheet_dialog.initGui()
+
+    def printFolderLabel2(self):
+        QgsMessageLog.logMessage('Generating Folder Label...', 'sGIS', level=Qgis.Info)
+        self.label_dialog = sgis_label_dialog(self.iface)
+        self.label_dialog.show()
 
     def printAllOutputs(self):
         QgsMessageLog.logMessage('ALL Outputs (Except Folder Label & CAD/Potree) will be generated...', 'sGIS', level=Qgis.Info)

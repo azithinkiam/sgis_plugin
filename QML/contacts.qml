@@ -168,8 +168,8 @@
   </geometryOptions>
   <legend showLabelLegend="0" type="default-vector"/>
   <referencedLayers>
-    <relation referencedLayer="brs_jobs_9578185e_0c06_48ea_ab6c_2575ee52f68e" id="fk_jobs_contacts" layerId="brs_jobs_9578185e_0c06_48ea_ab6c_2575ee52f68e" referencingLayer="brs_contacts_310f9611_5758_4ce1_8bc6_4ceb049f8735" name="Job Contacts" layerName="jobs" dataSource="dbname='BRS_GIS_DEV' host=192.168.1.101 port=5432 sslmode=disable authcfg=wl3xnwp key='sid' srid=26919 type=MultiPolygon checkPrimaryKeyUnicity='1' table=&quot;public&quot;.&quot;brs_jobs&quot; (geom) sql=&quot;supp_type&quot;='X'" providerKey="postgres" strength="Association">
-      <fieldRef referencingField="jobs_id" referencedField="sid"/>
+    <relation referencedLayer="brs_jobs_9578185e_0c06_48ea_ab6c_2575ee52f68e" id="fk_jobs_contacts" layerId="brs_jobs_9578185e_0c06_48ea_ab6c_2575ee52f68e" referencingLayer="brs_contacts_310f9611_5758_4ce1_8bc6_4ceb049f8735" name="Job Contacts" layerName="jobs" dataSource="dbname='BRS_GIS_DEV' host=192.168.1.101 port=5432 sslmode=disable authcfg=wl3xnwp key='job_id' srid=26919 type=MultiPolygon checkPrimaryKeyUnicity='1' table=&quot;public&quot;.&quot;brs_jobs&quot; (geom) sql=&quot;supp_type&quot;='X'" providerKey="postgres" strength="Association">
+      <fieldRef referencingField="jobs_id" referencedField="job_id"/>
     </relation>
   </referencedLayers>
   <fieldConfiguration>
@@ -509,10 +509,10 @@
     <fieldstyles/>
   </conditionalstyles>
   <storedexpressions/>
-  <editform tolerant="1">Z:/0 - Settings/GIS/QGIS/Plugins/profiles/NEW/python/plugins/sgis_plugin/UI/contacts.ui</editform>
-  <editforminit>formOpen</editforminit>
-  <editforminitcodesource>1</editforminitcodesource>
-  <editforminitfilepath>Z:\0 - Settings\GIS\QGIS\Plugins\profiles\NEW\python\plugins\sgis_plugin\UI\contacts_init.py</editforminitfilepath>
+  <editform tolerant="1"></editform>
+  <editforminit/>
+  <editforminitcodesource>0</editforminitcodesource>
+  <editforminitfilepath></editforminitfilepath>
   <editforminitcode><![CDATA[# -*- coding: utf-8 -*-
 """
 QGIS forms can have a Python function that is called when the form is
@@ -531,10 +531,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>1</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field name="abutters" editable="1"/>
-    <field name="active" editable="1"/>
+	<field name="abutters" editable="1"/>
+	<field name="active" editable="1"/>
     <field name="amt_cad" editable="1"/>
     <field name="amt_dep" editable="1"/>
     <field name="amt_fw" editable="1"/>
@@ -602,7 +602,7 @@ def my_form_open(dialog, layer, feature):
     <field name="jobSubtype" editable="1"/>
     <field name="jobType" editable="1"/>
     <field name="job_desc" editable="1"/>
-    <field name="job_no" editable="1"/>
+    <field name="job_number" editable="1"/>
     <field name="job_subtype" editable="1"/>
     <field name="job_type" editable="1"/>
     <field name="kid" editable="1"/>
@@ -731,7 +731,7 @@ def my_form_open(dialog, layer, feature):
     <field labelOnTop="0" name="jobSubtype"/>
     <field labelOnTop="0" name="jobType"/>
     <field labelOnTop="0" name="job_desc"/>
-    <field labelOnTop="0" name="job_no"/>
+    <field labelOnTop="0" name="job_number"/>
     <field labelOnTop="0" name="job_subtype"/>
     <field labelOnTop="0" name="job_type"/>
     <field labelOnTop="0" name="kid"/>
@@ -855,7 +855,7 @@ def my_form_open(dialog, layer, feature):
     <field reuseLastValue="0" name="job"/>
     <field reuseLastValue="0" name="jobSubtype"/>
     <field reuseLastValue="0" name="job_desc"/>
-    <field reuseLastValue="0" name="job_no"/>
+    <field reuseLastValue="0" name="job_number"/>
     <field reuseLastValue="0" name="job_type"/>
     <field reuseLastValue="0" name="lat_lon"/>
     <field reuseLastValue="0" name="locus_addr"/>

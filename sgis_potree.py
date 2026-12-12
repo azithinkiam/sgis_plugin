@@ -5,10 +5,10 @@ import shutil
 import subprocess
 import sys
 
-from PyQt5.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.core import QgsProject, QgsMessageLog, Qgis
 
-from .sgis_config import jobsPath, wwwRootFolder, wwwURL, potreeConverter
+from .sgis_config import wwwRootFolder, wwwURL, potreeConverter
 from .sgis_utils import jobFolders, resetLegend
 
 class sgis_ExportPotree:
@@ -109,10 +109,10 @@ class sgis_ExportPotree:
         Returns True if export should proceed, False otherwise.
         """
         job = self.iface.activeLayer().selectedFeatures()[0]
-        job_no = job["job_no"]
+        job_number = job["job_number"]
         msg = self._create_message_box(
             'SELECT Job',
-            f'{job_no} is selected. Do you want to export that selection or choose again?',
+            f'{job_number} is selected. Do you want to export that selection or choose again?',
             ['Continue', 'New Selection', 'Cancel']
         )
         clicked = msg.clickedButton().text()
@@ -146,13 +146,13 @@ class sgis_ExportPotree:
         self._disconnect_selection()
         try:
             feat = self.iface.activeLayer().selectedFeatures()[0]
-            job_no = str(feat["job_no"])
+            job_number = str(feat["job_number"])
             year = datetime.datetime.today().strftime('%Y')
-            job_year = '20' + job_no[:2]
+            job_year = '20' + job_number[:2]
             year = year if job_year == year else job_year
 
             if str(self.use_job_no) == 'True':
-                self.page_name = job_no
+                self.page_name = job_number
 
             self.obj_params = [
                 self.page_name,
@@ -164,11 +164,12 @@ class sgis_ExportPotree:
             ]
             QgsMessageLog.logMessage(f'.OBJ Params: {self.obj_params}', 'sGIS', level=Qgis.Info)
 
-            path = os.path.join(jobsPath, year, job_no)
+            path = jobFolders(job_number, self.iface)
+            if path is None:
+                return
             supath = os.path.join(path, "survey")
             gispath = os.path.join(path, "GIS")
             panopath = os.path.join(supath, "360Pano")
-            jobFolders(job_no)
 
             self.str_obj_params = ','.join(str(p) for p in self.obj_params)
 

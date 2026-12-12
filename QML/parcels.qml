@@ -3946,7 +3946,7 @@
   <editform tolerant="1"></editform>
   <editforminit/>
   <editforminitcodesource>0</editforminitcodesource>
-  <editforminitfilepath>\\leightonserver\z2\0 - Settings\GIS\QGIS\Plugins\profiles\NEW\python\plugins\sgis_plugin\UI\jobs_init.py</editforminitfilepath>
+  <editforminitfilepath></editforminitfilepath>
   <editforminitcode><![CDATA[# -*- coding: utf-8 -*-
 """
 QGIS forms can have a Python function that is called when the form is
@@ -3965,10 +3965,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>0</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field name="COUNTY" editable="1"/>
-    <field name="FMSRCORG" editable="1"/>
+	<field name="COUNTY" editable="1"/>
+	<field name="FMSRCORG" editable="1"/>
     <field name="FMUPDAT" editable="1"/>
     <field name="FMUPDORG" editable="1"/>
     <field name="GEOCODE" editable="1"/>

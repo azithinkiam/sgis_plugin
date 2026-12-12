@@ -403,9 +403,6 @@ color:green
            <property name="text">
             <string/>
            </property>
-           <property name="pixmap">
-            <pixmap>client.png</pixmap>
-           </property>
           </widget>
           <widget class="QLineEdit" name="contact_addr">
            <property name="geometry">
@@ -640,8 +637,6 @@ color:green
   <tabstop>email_primary</tabstop>
   <tabstop>email_secondary</tabstop>
  </tabstops>
- <resources>
-  <include location="login_resources.qrc"/>
- </resources>
+ <resources/>
  <connections/>
 </ui>

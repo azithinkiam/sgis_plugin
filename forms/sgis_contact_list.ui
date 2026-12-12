@@ -487,8 +487,6 @@
   <tabstop>cl_email_primary</tabstop>
   <tabstop>cl_email_secondary</tabstop>
  </tabstops>
- <resources>
-  <include location="../../../../../default318/python/plugins/brsgis_plugin/UI/login_resources.qrc"/>
- </resources>
+ <resources/>
  <connections/>
 </ui>

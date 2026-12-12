@@ -1,4 +1,4 @@
-from PyQt5.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QTextEdit, QDialogButtonBox, QLabel, \
+from qgis.PyQt.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QTextEdit, QDialogButtonBox, QLabel, \
     QPlainTextEdit, QComboBox, QGroupBox, QDateTimeEdit
 
 # nameField = None
@@ -56,7 +56,7 @@ def formOpen(dialog, layerid, featureid):
             client_role = dialog.findChild(QLineEdit, "client_role")
             lowtide_hrs = dialog.findChild(QLineEdit, "lowtide_hrs")
             client_role = dialog.findChild(QLineEdit, "folder_type")
-            objectType = dialog.findChild(QPlainTextEdit, "objectType")
+            objectType = dialog.findChild(QPlainTextEdit, "object_type")
 
             lMBL = dialog.findChild(QLabel, "label_mbl")
             lDate = dialog.findChild(QLabel, "l_date")

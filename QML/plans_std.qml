@@ -1359,7 +1359,7 @@
         </config>
       </editWidget>
     </field>
-    <field name="job_no" configurationFlags="NoFlag">
+    <field name="job_number" configurationFlags="NoFlag">
       <editWidget type="Hidden">
         <config>
           <Option/>
@@ -1404,7 +1404,7 @@
     <alias index="26" name="" field="k_id"/>
     <alias index="27" name="" field="k_no"/>
     <alias index="28" name="" field="old_plan"/>
-    <alias index="29" name="" field="job_no"/>
+    <alias index="29" name="" field="job_number"/>
     <alias index="30" name="" field="supp_type"/>
   </aliases>
   <splitPolicies>
@@ -1437,7 +1437,7 @@
     <policy policy="Duplicate" field="k_id"/>
     <policy policy="Duplicate" field="k_no"/>
     <policy policy="Duplicate" field="old_plan"/>
-    <policy policy="Duplicate" field="job_no"/>
+    <policy policy="Duplicate" field="job_number"/>
     <policy policy="Duplicate" field="supp_type"/>
   </splitPolicies>
   <duplicatePolicies>
@@ -1470,7 +1470,7 @@
     <policy policy="Duplicate" field="k_id"/>
     <policy policy="Duplicate" field="k_no"/>
     <policy policy="Duplicate" field="old_plan"/>
-    <policy policy="Duplicate" field="job_no"/>
+    <policy policy="Duplicate" field="job_number"/>
     <policy policy="Duplicate" field="supp_type"/>
   </duplicatePolicies>
   <defaults>
@@ -1503,7 +1503,7 @@
     <default expression="" applyOnUpdate="0" field="k_id"/>
     <default expression="" applyOnUpdate="0" field="k_no"/>
     <default expression="" applyOnUpdate="0" field="old_plan"/>
-    <default expression="" applyOnUpdate="0" field="job_no"/>
+    <default expression="" applyOnUpdate="0" field="job_number"/>
     <default expression="" applyOnUpdate="0" field="supp_type"/>
   </defaults>
   <constraints>
@@ -1536,7 +1536,7 @@
     <constraint unique_strength="0" constraints="0" exp_strength="0" field="k_id" notnull_strength="0"/>
     <constraint unique_strength="0" constraints="0" exp_strength="0" field="k_no" notnull_strength="0"/>
     <constraint unique_strength="0" constraints="0" exp_strength="0" field="old_plan" notnull_strength="0"/>
-    <constraint unique_strength="0" constraints="0" exp_strength="0" field="job_no" notnull_strength="0"/>
+    <constraint unique_strength="0" constraints="0" exp_strength="0" field="job_number" notnull_strength="0"/>
     <constraint unique_strength="0" constraints="0" exp_strength="0" field="supp_type" notnull_strength="0"/>
   </constraints>
   <constraintExpressions>
@@ -1569,7 +1569,7 @@
     <constraint desc="" field="k_id" exp=""/>
     <constraint desc="" field="k_no" exp=""/>
     <constraint desc="" field="old_plan" exp=""/>
-    <constraint desc="" field="job_no" exp=""/>
+    <constraint desc="" field="job_number" exp=""/>
     <constraint desc="" field="supp_type" exp=""/>
   </constraintExpressions>
   <expressionfields/>
@@ -1608,7 +1608,7 @@
       <column type="field" name="plan_type" width="-1" hidden="0"/>
       <column type="field" name="town_parcels" width="-1" hidden="0"/>
       <column type="field" name="old_plan" width="-1" hidden="0"/>
-      <column type="field" name="job_no" width="-1" hidden="0"/>
+      <column type="field" name="job_number" width="-1" hidden="0"/>
       <column type="field" name="supp_type" width="-1" hidden="0"/>
     </columns>
   </attributetableconfig>
@@ -1617,10 +1617,10 @@
     <fieldstyles/>
   </conditionalstyles>
   <storedexpressions/>
-  <editform tolerant="1">Z:/0 - Settings/GIS/QGIS/Plugins/profiles/NEW/python/plugins/sgis_plugin/UI/plans.ui</editform>
-  <editforminit>formOpen</editforminit>
-  <editforminitcodesource>1</editforminitcodesource>
-  <editforminitfilepath>Z:\0 - Settings\GIS\QGIS\Plugins\profiles\NEW\python\plugins\sgis_plugin\UI\plans_init.py</editforminitfilepath>
+  <editform tolerant="1"></editform>
+  <editforminit/>
+  <editforminitcodesource>0</editforminitcodesource>
+  <editforminitfilepath></editforminitfilepath>
   <editforminitcode><![CDATA[# -*- coding: utf-8 -*-
 """
 QGIS forms can have a Python function that is called when the form is
@@ -1639,10 +1639,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>1</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field editable="1" name="abutters"/>
-    <field editable="1" name="active"/>
+	<field editable="1" name="abutters"/>
+	<field editable="1" name="active"/>
     <field editable="1" name="amt_cad"/>
     <field editable="1" name="amt_dep"/>
     <field editable="1" name="amt_fw"/>
@@ -1710,7 +1710,7 @@ def my_form_open(dialog, layer, feature):
     <field editable="1" name="jobSubtype"/>
     <field editable="1" name="jobType"/>
     <field editable="1" name="job_desc"/>
-    <field editable="0" name="job_no"/>
+    <field editable="0" name="job_number"/>
     <field editable="1" name="job_subtype"/>
     <field editable="1" name="job_type"/>
     <field editable="1" name="kid"/>
@@ -1839,7 +1839,7 @@ def my_form_open(dialog, layer, feature):
     <field labelOnTop="0" name="jobSubtype"/>
     <field labelOnTop="0" name="jobType"/>
     <field labelOnTop="0" name="job_desc"/>
-    <field labelOnTop="0" name="job_no"/>
+    <field labelOnTop="0" name="job_number"/>
     <field labelOnTop="0" name="job_subtype"/>
     <field labelOnTop="0" name="job_type"/>
     <field labelOnTop="0" name="kid"/>
@@ -1963,7 +1963,7 @@ def my_form_open(dialog, layer, feature):
     <field name="job" reuseLastValue="0"/>
     <field name="jobSubtype" reuseLastValue="0"/>
     <field name="job_desc" reuseLastValue="0"/>
-    <field name="job_no" reuseLastValue="0"/>
+    <field name="job_number" reuseLastValue="0"/>
     <field name="job_type" reuseLastValue="0"/>
     <field name="lat_lon" reuseLastValue="0"/>
     <field name="locus_addr" reuseLastValue="0"/>

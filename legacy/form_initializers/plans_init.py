@@ -1,5 +1,5 @@
 ﻿from ast import Try
-from PyQt5.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QPushButton, QDateTimeEdit, QComboBox
+from qgis.PyQt.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QPushButton, QDateTimeEdit, QComboBox
 from qgis.core import *
 
 # nameField = None

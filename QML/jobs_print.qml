@@ -210,7 +210,7 @@
     <rules key="{c8ec94a3-746b-4262-b408-a49f620cdfa9}">
       <rule key="{af26d24c-52cb-433f-851b-6b89d73ba7d9}" scalemindenom="1" description="label" scalemaxdenom="7500">
         <settings calloutType="simple">
-          <text-style fontSize="8.25" fontFamily="MS Shell Dlg 2" fontItalic="0" useSubstitutions="0" blendMode="0" textColor="255,161,9,255" namedStyle="Regular" fontLetterSpacing="0" textOpacity="1" fontWeight="50" fontWordSpacing="0" fontStrikeout="0" textOrientation="horizontal" capitalization="0" isExpression="0" fontUnderline="0" allowHtml="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" multilineHeight="1" fieldName="job_no" previewBkgrdColor="255,255,255,255" fontKerning="1" fontSizeUnit="Point">
+          <text-style fontSize="8.25" fontFamily="MS Shell Dlg 2" fontItalic="0" useSubstitutions="0" blendMode="0" textColor="255,161,9,255" namedStyle="Regular" fontLetterSpacing="0" textOpacity="1" fontWeight="50" fontWordSpacing="0" fontStrikeout="0" textOrientation="horizontal" capitalization="0" isExpression="0" fontUnderline="0" allowHtml="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" multilineHeight="1" fieldName="job_number" previewBkgrdColor="255,255,255,255" fontKerning="1" fontSizeUnit="Point">
             <text-buffer bufferOpacity="1" bufferJoinStyle="128" bufferSizeUnits="MM" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferNoFill="0" bufferBlendMode="0" bufferColor="89,89,89,255" bufferDraw="1"/>
             <text-mask maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskEnabled="0" maskedSymbolLayers="" maskOpacity="1" maskJoinStyle="128" maskSize="0" maskType="0" maskSizeUnits="MM"/>
             <background shapeSVGFile="" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeType="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeSizeY="0" shapeDraw="0" shapeSizeUnit="MM" shapeOffsetY="0" shapeRotation="0" shapeJoinStyle="64" shapeBorderColor="128,128,128,255" shapeRadiiY="0" shapeRotationType="0" shapeOffsetX="0" shapeBorderWidthUnit="MM" shapeRadiiX="0" shapeOffsetUnit="MM" shapeSizeType="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidth="0" shapeOpacity="1" shapeRadiiUnit="MM" shapeBlendMode="0" shapeSizeX="0" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeFillColor="255,255,255,255"/>
@@ -365,7 +365,7 @@
   <legend type="default-vector"/>
   <referencedLayers/>
   <fieldConfiguration>
-    <field name="sid" configurationFlags="None">
+    <field name="job_id" configurationFlags="None">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -392,7 +392,7 @@
         </config>
       </editWidget>
     </field>
-    <field name="job_no" configurationFlags="None">
+    <field name="job_number" configurationFlags="None">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -1528,10 +1528,10 @@
     </field>
   </fieldConfiguration>
   <aliases>
-    <alias name="" field="sid" index="0"/>
+    <alias name="" field="job_id" index="0"/>
     <alias name="" field="id" index="1"/>
     <alias name="" field="map_bk_lot" index="2"/>
-    <alias name="" field="job_no" index="3"/>
+    <alias name="" field="job_number" index="3"/>
     <alias name="" field="rev_no" index="4"/>
     <alias name="" field="old_plan_no" index="5"/>
     <alias name="" field="job_type" index="6"/>
@@ -1643,10 +1643,10 @@
     <alias name="" field="zdistrict" index="112"/>
   </aliases>
   <defaults>
-    <default expression="" field="sid" applyOnUpdate="0"/>
+    <default expression="" field="job_id" applyOnUpdate="0"/>
     <default expression="" field="id" applyOnUpdate="0"/>
     <default expression="" field="map_bk_lot" applyOnUpdate="0"/>
-    <default expression="" field="job_no" applyOnUpdate="0"/>
+    <default expression="" field="job_number" applyOnUpdate="0"/>
     <default expression="" field="rev_no" applyOnUpdate="0"/>
     <default expression="" field="old_plan_no" applyOnUpdate="0"/>
     <default expression="" field="job_type" applyOnUpdate="0"/>
@@ -1758,10 +1758,10 @@
     <default expression="" field="zdistrict" applyOnUpdate="0"/>
   </defaults>
   <constraints>
-    <constraint notnull_strength="1" unique_strength="1" exp_strength="0" field="sid" constraints="3"/>
+    <constraint notnull_strength="1" unique_strength="1" exp_strength="0" field="job_id" constraints="3"/>
     <constraint notnull_strength="1" unique_strength="0" exp_strength="0" field="id" constraints="1"/>
     <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="map_bk_lot" constraints="0"/>
-    <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="job_no" constraints="0"/>
+    <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="job_number" constraints="0"/>
     <constraint notnull_strength="0" unique_strength="0" exp_strength="2" field="rev_no" constraints="4"/>
     <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="old_plan_no" constraints="0"/>
     <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="job_type" constraints="0"/>
@@ -1873,10 +1873,10 @@
     <constraint notnull_strength="0" unique_strength="0" exp_strength="0" field="zdistrict" constraints="0"/>
   </constraints>
   <constraintExpressions>
-    <constraint exp="" desc="" field="sid"/>
+    <constraint exp="" desc="" field="job_id"/>
     <constraint exp="" desc="" field="id"/>
     <constraint exp="" desc="" field="map_bk_lot"/>
-    <constraint exp="" desc="" field="job_no"/>
+    <constraint exp="" desc="" field="job_number"/>
     <constraint exp="CASE WHEN   &quot;rev_no&quot;  IS NULL THEN '' ELSE   &quot;rev_no&quot;  &#xd;&#xa;END" desc="" field="rev_no"/>
     <constraint exp="" desc="" field="old_plan_no"/>
     <constraint exp="" desc="" field="job_type"/>
@@ -1993,9 +1993,9 @@
   </attributeactions>
   <attributetableconfig sortExpression="&quot;objectid&quot;" sortOrder="1" actionWidgetStyle="dropDown">
     <columns>
-      <column name="sid" width="-1" type="field" hidden="0"/>
+      <column name="job_id" width="-1" type="field" hidden="0"/>
       <column name="map_bk_lot" width="-1" type="field" hidden="0"/>
-      <column name="job_no" width="-1" type="field" hidden="0"/>
+      <column name="job_number" width="-1" type="field" hidden="0"/>
       <column name="objectid" width="-1" type="field" hidden="0"/>
       <column name="id" width="-1" type="field" hidden="0"/>
       <column name="rev_no" width="-1" type="field" hidden="0"/>
@@ -2114,10 +2114,10 @@
     <fieldstyles/>
   </conditionalstyles>
   <storedexpressions/>
-  <editform tolerant="1">Z:/0 - Settings/GIS/QGIS/Plugins/brsgis_plugin/UI/brs_jobs.ui</editform>
-  <editforminit>formOpen</editforminit>
-  <editforminitcodesource>1</editforminitcodesource>
-  <editforminitfilepath>Z:/0 - Settings/GIS/QGIS/Plugins/brsgis_plugin/brs_jobs_init.py</editforminitfilepath>
+  <editform tolerant="1"></editform>
+  <editforminit/>
+  <editforminitcodesource>0</editforminitcodesource>
+  <editforminitfilepath></editforminitfilepath>
   <editforminitcode><![CDATA[# -*- coding: utf-8 -*-
 """
 QGIS forms can have a Python function that is called when the form is
@@ -2136,10 +2136,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>0</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field name="abutters" editable="1"/>
-    <field name="active" editable="1"/>
+	<field name="abutters" editable="1"/>
+	<field name="active" editable="1"/>
     <field name="amt_cad" editable="1"/>
     <field name="amt_dep" editable="1"/>
     <field name="amt_fw" editable="1"/>
@@ -2203,7 +2203,7 @@ def my_form_open(dialog, layer, feature):
     <field name="job" editable="1"/>
     <field name="jobSubtype" editable="1"/>
     <field name="job_desc" editable="1"/>
-    <field name="job_no" editable="0"/>
+    <field name="job_number" editable="0"/>
     <field name="job_type" editable="1"/>
     <field name="lat_lon" editable="0"/>
     <field name="locus_addr" editable="1"/>
@@ -2239,7 +2239,7 @@ def my_form_open(dialog, layer, feature):
     <field name="rev_no" editable="1"/>
     <field name="sPerimeter" editable="1"/>
     <field name="scale" editable="1"/>
-    <field name="sid" editable="1"/>
+    <field name="job_id" editable="1"/>
     <field name="state" editable="1"/>
     <field name="supp_type" editable="1"/>
     <field name="to_cad" editable="1"/>
@@ -2320,7 +2320,7 @@ def my_form_open(dialog, layer, feature):
     <field name="job" labelOnTop="0"/>
     <field name="jobSubtype" labelOnTop="0"/>
     <field name="job_desc" labelOnTop="0"/>
-    <field name="job_no" labelOnTop="0"/>
+    <field name="job_number" labelOnTop="0"/>
     <field name="job_type" labelOnTop="0"/>
     <field name="lat_lon" labelOnTop="0"/>
     <field name="locus_addr" labelOnTop="0"/>
@@ -2356,7 +2356,7 @@ def my_form_open(dialog, layer, feature):
     <field name="rev_no" labelOnTop="0"/>
     <field name="sPerimeter" labelOnTop="0"/>
     <field name="scale" labelOnTop="0"/>
-    <field name="sid" labelOnTop="0"/>
+    <field name="job_id" labelOnTop="0"/>
     <field name="state" labelOnTop="0"/>
     <field name="supp_type" labelOnTop="0"/>
     <field name="to_cad" labelOnTop="0"/>

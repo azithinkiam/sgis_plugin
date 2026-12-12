@@ -52,6 +52,9 @@
    </property>
   </widget>
   <widget class="QCheckBox" name="cb_contours">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="geometry">
     <rect>
      <x>30</x>
@@ -61,10 +64,10 @@
     </rect>
    </property>
    <property name="text">
-    <string>GOV-GIS-LIDAR-2FT-CONTOURS</string>
+    <string>Contours (temporarily disabled)</string>
    </property>
    <property name="checked">
-    <bool>true</bool>
+    <bool>false</bool>
    </property>
   </widget>
   <widget class="QCheckBox" name="cb_ae">
@@ -75,6 +78,9 @@
      <width>121</width>
      <height>17</height>
     </rect>
+   </property>
+   <property name="toolTip">
+    <string>FEMA NFHL A-family flood zones (including A and AE).</string>
    </property>
    <property name="text">
     <string>GOV-GIS-FEMA-AE</string>
@@ -109,7 +115,7 @@
     </rect>
    </property>
    <property name="text">
-    <string>GOV-GIS-HAT-2015</string>
+    <string>GOV-GIS-HAT</string>
    </property>
    <property name="checked">
     <bool>true</bool>

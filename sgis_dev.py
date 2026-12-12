@@ -1,4 +1,4 @@
-﻿from PyQt5.QtWidgets import QMessageBox
+﻿from qgis.PyQt.QtWidgets import QMessageBox
 from .sgis_abutters import sgis_abutters
 from qgis.core import (
     QgsProject, QgsGeometry, QgsMessageLog, Qgis, QgsFeature, QgsFeatureRequest
@@ -34,11 +34,11 @@ class AbutterFinder:
             QgsMessageLog.logMessage("No job feature selected.", 'sGIS', level=Qgis.Warning)
             return [], None, None, None
 
-        parcels_layer = QgsProject.instance().mapLayersByName('Parcels')[0]
+        parcels_layer = QgsProject.instance().mapLayersByName('parcels')[0]
         job_geom = job_feat.geometry()
         job_mbl = job_feat['map_bk_lot']
-        job_no = job_feat['job_no']
-        job_sid = job_feat['sid']  # Assuming 'sid' is the job's unique identifier
+        job_number = job_feat['job_number']
+        job_id = job_feat['job_id']
         buffer_geom = job_geom.buffer(buffer_distance, 5)
 
         abutter_parcels = []
@@ -60,9 +60,9 @@ class AbutterFinder:
                 f"Abutter map_bk_lot: {abutter['map_bk_lot']}",
                 'sGIS', level=Qgis.Info
             )
-        return abutter_parcels, job_no, job_mbl, job_sid
+        return abutter_parcels, job_number, job_mbl, job_id
 
-    def copy_to_abutters(self, abutter_parcels, job_no, job_sid):
+    def copy_to_abutters(self, abutter_parcels, job_number, job_id):
         abutters_layer = QgsProject.instance().mapLayersByName('abutters')[0]
         abutters_layer.startEditing()
         referrerj_idx = abutters_layer.fields().indexFromName('referrerj')
@@ -76,25 +76,25 @@ class AbutterFinder:
                 fname = field.name()
                 if fname in parcel.fields().names():
                     new_feat.setAttribute(fname, parcel[fname])
-            # Set referrerj to job_no and referrer to job_sid
-            new_feat.setAttribute(referrerj_idx, job_no)
-            new_feat.setAttribute(referrer_idx, job_sid)
+            # Set referrerj to job_number and referrer to job_id
+            new_feat.setAttribute(referrerj_idx, job_number)
+            new_feat.setAttribute(referrer_idx, job_id)
             # Set geometry
             new_feat.setGeometry(parcel.geometry())
             abutters_layer.addFeature(new_feat)
 
         abutters_layer.commitChanges()
         QgsMessageLog.logMessage(
-            f"Copied {len(abutter_parcels)} features to abutters layer and set referrerj = {job_no}, referrer = {job_sid}.",
+            f"Copied {len(abutter_parcels)} features to abutters layer and set referrerj = {job_number}, referrer = {job_id}.",
             'sGIS', level=Qgis.Info
         )
 
     def run(self):
         import time
         start = time.time()
-        abutter_parcels, job_no, job_mbl, job_sid = self.find_abutter_parcels(35)
-        if abutter_parcels and job_no and job_sid is not None:
-            self.copy_to_abutters(abutter_parcels, job_no, job_sid)
+        abutter_parcels, job_number, job_mbl, job_id = self.find_abutter_parcels(35)
+        if abutter_parcels and job_number and job_id is not None:
+            self.copy_to_abutters(abutter_parcels, job_number, job_id)
         end = time.time()
         QgsMessageLog.logMessage(
             f"Abutter parcel search and copy completed in {end - start:.2f} seconds.",'sGIS', level=Qgis.Info

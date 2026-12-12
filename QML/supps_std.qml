@@ -12,7 +12,7 @@
       <end></end>
     </fixedRange>
   </temporal>
-  <renderer-v2 enableorderby="0" type="categorizedSymbol" symbollevels="0" forceraster="0" attr="IF(&quot;job_no&quot; LIKE '1323%' OR &quot;job_no&quot; LIKE '0225%',LEFT(&quot;job_no&quot;,4),&quot;supp_type&quot;)">
+  <renderer-v2 enableorderby="0" type="categorizedSymbol" symbollevels="0" forceraster="0" attr="IF(&quot;job_number&quot; LIKE '1323%' OR &quot;job_number&quot; LIKE '0225%',LEFT(&quot;job_number&quot;,4),&quot;supp_type&quot;)">
     <categories>
       <category label="1323 (McConnell &amp; Associates)" symbol="0" value="1323" render="true"/>
       <category label="225 (L.L. Brown &amp; Associates)" symbol="1" value="0225" render="true"/>
@@ -684,7 +684,7 @@
     <rules key="{b02901b9-6838-4de6-a8ff-41b96c0f2e96}">
       <rule filter=" &quot;objectType&quot; = 'road' or&#xd;&#xa;  &quot;objectType&quot; = 'utility' or&#xd;&#xa;   &quot;objectType&quot; = 'easement' " description="Line Labels" scalemindenom="1" scalemaxdenom="7500" key="{58526f4e-8a4c-41a0-8643-f04b74e23605}">
         <settings calloutType="simple">
-          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="255,161,9,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="0" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_no" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
+          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="255,161,9,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="0" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_number" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
             <text-buffer bufferOpacity="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferNoFill="0" bufferSizeUnits="MM" bufferColor="89,89,89,255" bufferJoinStyle="128" bufferSize="1" bufferDraw="1" bufferBlendMode="0"/>
             <text-mask maskType="0" maskSize="0" maskEnabled="0" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskOpacity="1" maskJoinStyle="128" maskSizeUnits="MM" maskedSymbolLayers=""/>
             <background shapeOpacity="1" shapeRadiiY="0" shapeSizeType="0" shapeDraw="0" shapeRadiiX="0" shapeBorderWidth="0" shapeOffsetY="0" shapeOffsetUnit="MM" shapeSizeY="0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeRotationType="0" shapeBorderColor="128,128,128,255" shapeRadiiUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeRotation="0" shapeSizeUnit="MM" shapeSVGFile="" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeOffsetX="0" shapeType="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64"/>
@@ -733,9 +733,9 @@
           </callout>
         </settings>
       </rule>
-      <rule filter="&quot;job_no&quot; LIKE '1323%'" description="Polygon labels" scalemindenom="1" scalemaxdenom="7500" key="{50861f4b-5bc1-4274-9ed3-754019d49fdf}">
+      <rule filter="&quot;job_number&quot; LIKE '1323%'" description="Polygon labels" scalemindenom="1" scalemaxdenom="7500" key="{50861f4b-5bc1-4274-9ed3-754019d49fdf}">
         <settings calloutType="simple">
-          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,241,255,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="1" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_no || ' (' || rev_no || ')'" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
+          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,241,255,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="1" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_number || ' (' || rev_no || ')'" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
             <text-buffer bufferOpacity="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferNoFill="0" bufferSizeUnits="MM" bufferColor="89,89,89,255" bufferJoinStyle="128" bufferSize="1" bufferDraw="1" bufferBlendMode="0"/>
             <text-mask maskType="0" maskSize="0" maskEnabled="0" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskOpacity="1" maskJoinStyle="128" maskSizeUnits="MM" maskedSymbolLayers=""/>
             <background shapeOpacity="1" shapeRadiiY="0" shapeSizeType="0" shapeDraw="0" shapeRadiiX="0" shapeBorderWidth="0" shapeOffsetY="0" shapeOffsetUnit="MM" shapeSizeY="0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeRotationType="0" shapeBorderColor="128,128,128,255" shapeRadiiUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeRotation="0" shapeSizeUnit="MM" shapeSVGFile="" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeOffsetX="0" shapeType="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64">
@@ -841,9 +841,9 @@
           </callout>
         </settings>
       </rule>
-      <rule filter="&quot;job_no&quot; LIKE '0225%'" description="Polygon labels" scalemindenom="1" scalemaxdenom="7500" key="{c8d4d229-980c-4779-b5eb-252a30925b59}">
+      <rule filter="&quot;job_number&quot; LIKE '0225%'" description="Polygon labels" scalemindenom="1" scalemaxdenom="7500" key="{c8d4d229-980c-4779-b5eb-252a30925b59}">
         <settings calloutType="simple">
-          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,241,179,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="1" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_no || ' (' || rev_no || ')'" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
+          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,241,179,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="1" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_number || ' (' || rev_no || ')'" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
             <text-buffer bufferOpacity="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferNoFill="0" bufferSizeUnits="MM" bufferColor="89,89,89,255" bufferJoinStyle="128" bufferSize="1" bufferDraw="1" bufferBlendMode="0"/>
             <text-mask maskType="0" maskSize="0" maskEnabled="0" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskOpacity="1" maskJoinStyle="128" maskSizeUnits="MM" maskedSymbolLayers=""/>
             <background shapeOpacity="1" shapeRadiiY="0" shapeSizeType="0" shapeDraw="0" shapeRadiiX="0" shapeBorderWidth="0" shapeOffsetY="0" shapeOffsetUnit="MM" shapeSizeY="0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeRotationType="0" shapeBorderColor="128,128,128,255" shapeRadiiUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeRotation="0" shapeSizeUnit="MM" shapeSVGFile="" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeOffsetX="0" shapeType="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64">
@@ -951,7 +951,7 @@
       </rule>
       <rule filter="ELSE" description="Polygon labels" scalemindenom="1" scalemaxdenom="7500" key="{f87710ef-8633-44c5-8a8e-faac09a4d7d8}">
         <settings calloutType="simple">
-          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,238,38,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="0" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_no" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
+          <text-style fontItalic="0" previewBkgrdColor="0,0,0,255" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSize="8.25" fontFamily="MS Shell Dlg 2" blendMode="0" textColor="0,238,38,255" namedStyle="Regular" fontLetterSpacing="0" allowHtml="0" isExpression="0" fontSizeUnit="Point" fontWordSpacing="0" textOpacity="1" fieldName="job_number" textOrientation="horizontal" multilineHeight="1" useSubstitutions="0" fontWeight="50" capitalization="0" fontUnderline="0" fontKerning="1" fontStrikeout="0">
             <text-buffer bufferOpacity="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferNoFill="0" bufferSizeUnits="MM" bufferColor="89,89,89,255" bufferJoinStyle="128" bufferSize="1" bufferDraw="1" bufferBlendMode="0"/>
             <text-mask maskType="0" maskSize="0" maskEnabled="0" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskOpacity="1" maskJoinStyle="128" maskSizeUnits="MM" maskedSymbolLayers=""/>
             <background shapeOpacity="1" shapeRadiiY="0" shapeSizeType="0" shapeDraw="0" shapeRadiiX="0" shapeBorderWidth="0" shapeOffsetY="0" shapeOffsetUnit="MM" shapeSizeY="0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeRotationType="0" shapeBorderColor="128,128,128,255" shapeRadiiUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeRotation="0" shapeSizeUnit="MM" shapeSVGFile="" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeOffsetX="0" shapeType="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64"/>
@@ -1003,7 +1003,7 @@
     </rules>
   </labeling>
   <customproperties>
-    <property value="&quot;job_no&quot;" key="dualview/previewExpressions"/>
+    <property value="&quot;job_number&quot;" key="dualview/previewExpressions"/>
     <property value="0" key="embeddedWidgets/count"/>
     <property key="variableNames"/>
     <property key="variableValues"/>
@@ -1133,7 +1133,7 @@
         </config>
       </editWidget>
     </field>
-    <field name="job_no" configurationFlags="None">
+    <field name="job_number" configurationFlags="None">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -2512,7 +2512,7 @@
     <alias name="" index="0" field="sid"/>
     <alias name="" index="1" field="id"/>
     <alias name="" index="2" field="map_bk_lot"/>
-    <alias name="supp_no" index="3" field="job_no"/>
+    <alias name="supp_no" index="3" field="job_number"/>
     <alias name="" index="4" field="rev_no"/>
     <alias name="" index="5" field="old_plan_no"/>
     <alias name="" index="6" field="job_type"/>
@@ -2627,7 +2627,7 @@
     <default applyOnUpdate="0" expression="" field="sid"/>
     <default applyOnUpdate="0" expression="" field="id"/>
     <default applyOnUpdate="0" expression="" field="map_bk_lot"/>
-    <default applyOnUpdate="0" expression="" field="job_no"/>
+    <default applyOnUpdate="0" expression="" field="job_number"/>
     <default applyOnUpdate="0" expression="" field="rev_no"/>
     <default applyOnUpdate="0" expression="" field="old_plan_no"/>
     <default applyOnUpdate="0" expression="" field="job_type"/>
@@ -2742,7 +2742,7 @@
     <constraint notnull_strength="1" constraints="3" unique_strength="1" exp_strength="0" field="sid"/>
     <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="id"/>
     <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="map_bk_lot"/>
-    <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="job_no"/>
+    <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="job_number"/>
     <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="rev_no"/>
     <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="old_plan_no"/>
     <constraint notnull_strength="0" constraints="0" unique_strength="0" exp_strength="0" field="job_type"/>
@@ -2857,7 +2857,7 @@
     <constraint exp="" desc="" field="sid"/>
     <constraint exp="" desc="" field="id"/>
     <constraint exp="" desc="" field="map_bk_lot"/>
-    <constraint exp="" desc="" field="job_no"/>
+    <constraint exp="" desc="" field="job_number"/>
     <constraint exp="" desc="" field="rev_no"/>
     <constraint exp="" desc="" field="old_plan_no"/>
     <constraint exp="" desc="" field="job_type"/>
@@ -2972,11 +2972,11 @@
   <attributeactions>
     <defaultAction value="{00000000-0000-0000-0000-000000000000}" key="Canvas"/>
   </attributeactions>
-  <attributetableconfig sortExpression="&quot;job_no&quot;" sortOrder="0" actionWidgetStyle="dropDown">
+  <attributetableconfig sortExpression="&quot;job_number&quot;" sortOrder="0" actionWidgetStyle="dropDown">
     <columns>
       <column name="sid" type="field" hidden="0" width="-1"/>
       <column name="map_bk_lot" type="field" hidden="0" width="-1"/>
-      <column name="job_no" type="field" hidden="0" width="-1"/>
+      <column name="job_number" type="field" hidden="0" width="-1"/>
       <column name="objectid" type="field" hidden="0" width="-1"/>
       <column name="id" type="field" hidden="0" width="-1"/>
       <column name="rev_no" type="field" hidden="0" width="-1"/>
@@ -3095,10 +3095,10 @@
     <fieldstyles/>
   </conditionalstyles>
   <storedexpressions/>
-  <editform tolerant="1">Z:\0 - Settings\GIS\QGIS\plugins\profiles\default318\python\plugins\brsgis_plugin\UI\brs_supplementals.ui</editform>
-  <editforminit>formOpen</editforminit>
-  <editforminitcodesource>1</editforminitcodesource>
-  <editforminitfilepath>Z:\0 - Settings\GIS\QGIS\plugins\profiles\default318\python\plugins\brsgis_plugin\UI\brs_supplementals_init.py</editforminitfilepath>
+  <editform tolerant="1"></editform>
+  <editforminit/>
+  <editforminitcodesource>0</editforminitcodesource>
+  <editforminitfilepath></editforminitfilepath>
   <editforminitcode><![CDATA[# -*- coding: utf-8 -*-
 """
 QGIS forms can have a Python function that is called when the form is
@@ -3117,10 +3117,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>1</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field name="__gid" editable="1"/>
-    <field name="abutters" editable="1"/>
+	<field name="__gid" editable="1"/>
+	<field name="abutters" editable="1"/>
     <field name="active" editable="1"/>
     <field name="amt_cad" editable="1"/>
     <field name="amt_dep" editable="1"/>
@@ -3226,7 +3226,7 @@ def my_form_open(dialog, layer, feature):
     <field name="jobSubtype" editable="1"/>
     <field name="jobType" editable="1"/>
     <field name="job_desc" editable="1"/>
-    <field name="job_no" editable="1"/>
+    <field name="job_number" editable="1"/>
     <field name="job_subtype" editable="1"/>
     <field name="job_type" editable="1"/>
     <field name="jobsubtype" editable="1"/>
@@ -3410,7 +3410,7 @@ def my_form_open(dialog, layer, feature):
     <field name="jobSubtype" labelOnTop="0"/>
     <field name="jobType" labelOnTop="0"/>
     <field name="job_desc" labelOnTop="0"/>
-    <field name="job_no" labelOnTop="0"/>
+    <field name="job_number" labelOnTop="0"/>
     <field name="job_subtype" labelOnTop="0"/>
     <field name="job_type" labelOnTop="0"/>
     <field name="jobsubtype" labelOnTop="0"/>
@@ -3494,7 +3494,7 @@ def my_form_open(dialog, layer, feature):
       </config>
     </widget>
   </widgets>
-  <previewExpression>"job_no"</previewExpression>
+  <previewExpression>"job_number"</previewExpression>
   <mapTip></mapTip>
   <layerGeometryType>2</layerGeometryType>
 </qgis>

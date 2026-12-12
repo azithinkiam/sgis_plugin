@@ -4595,7 +4595,7 @@
     <fieldstyles/>
   </conditionalstyles>
   <storedexpressions/>
-  <editform tolerant="1">Z:/0 - Settings/GIS/QGIS/Plugins/profiles/default/python/plugins/brsgis_plugin/UI/brs_parcels.ui</editform>
+  <editform tolerant="1"></editform>
   <editforminit/>
   <editforminitcodesource>0</editforminitcodesource>
   <editforminitfilepath></editforminitfilepath>
@@ -4617,10 +4617,10 @@ def my_form_open(dialog, layer, feature):
 	control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>0</featformsuppress>
-  <editorlayout>uifilelayout</editorlayout>
+  <editorlayout>generatedlayout</editorlayout>
   <editable>
-    <field name="COUNTY" editable="1"/>
-    <field name="FMSRCORG" editable="1"/>
+	<field name="COUNTY" editable="1"/>
+	<field name="FMSRCORG" editable="1"/>
     <field name="FMUPDAT" editable="1"/>
     <field name="FMUPDORG" editable="1"/>
     <field name="GEOCODE" editable="1"/>

@@ -3,10 +3,10 @@ import os
 import os.path
 import sys
 
-from PyQt5.QtCore import QVariant, Qt
-from PyQt5.QtGui import QGuiApplication
+from qgis.PyQt.QtCore import QVariant, Qt
+from qgis.PyQt.QtGui import QGuiApplication
 
-from PyQt5.QtWidgets import *
+from qgis.PyQt.QtWidgets import *
 from openpyxl.styles import Alignment
 
 from qgis.core import *
@@ -17,6 +17,15 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
 sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
 
 from .sgis_abutters import *
+
+if not hasattr(QMessageBox, "Ok"):
+    QMessageBox.Ok = QMessageBox.StandardButton.Ok
+if not hasattr(QMessageBox, "Cancel"):
+    QMessageBox.Cancel = QMessageBox.StandardButton.Cancel
+if not hasattr(QMessageBox, "Yes"):
+    QMessageBox.Yes = QMessageBox.StandardButton.Yes
+if not hasattr(QMessageBox, "No"):
+    QMessageBox.No = QMessageBox.StandardButton.No
 
 class sgis_newParcelSupp(object):
     newJob = 0
@@ -36,7 +45,7 @@ class sgis_newParcelSupp(object):
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
     def run(self, type):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'New Supplemental (Parcel-based)',
@@ -82,14 +91,14 @@ class sgis_newParcelSupp(object):
                 again = msg.addButton('Select Again', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(create)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
 
                 QGuiApplication.restoreOverrideCursor()
 
                 if msg.clickedButton() is create:
                     self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                    QgsMessageLog.logMessage('PLAN creation will begin for multiple Parcels:',
+                    QgsMessageLog.logMessage('PLAN creation will begin for multiple parcels:',
                                              'sGIS', level=Qgis.Info)
 
                     self.iface.actionCopyFeatures().trigger()
@@ -188,7 +197,7 @@ class sgis_newParcelSupp(object):
                         layer.select(f)
 
                     jobNo = self.vl.selectedFeatures()[0]
-                    kNo = jobNo["job_no"]
+                    kNo = jobNo["supp_number"]
                     QgsMessageLog.logMessage('SuppNo: ' + str(kNo) + ' has been created and saved.',
                                              'sGIS', level=Qgis.Info)
                     lyr = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -246,7 +255,7 @@ class sgis_newParcelSupp(object):
 
             f = layer.selectedFeatures()[0]
 
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             self.iface.openFeatureForm(self.vl, f, False, True)
             QGuiApplication.restoreOverrideCursor()
             self.iface.activeLayer().commitChanges()
@@ -293,7 +302,7 @@ class sgis_editSupp(object):
             cont = msg.addButton('Continue', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(cont)
-            msg.exec_()
+            msg.exec()
             msg.deleteLater()
             if msg.clickedButton() is cont:
                 self.iface.actionSelect().trigger()
@@ -313,7 +322,7 @@ class sgis_editSupp(object):
             new = msg.addButton('New Selection', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(cont)
-            msg.exec_()
+            msg.exec()
             msg.deleteLater()
 
             if msg.clickedButton() is cont:
@@ -330,7 +339,7 @@ class sgis_editSupp(object):
                 cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
                 if msg.clickedButton() is cont:
                     for a in self.iface.mainWindow().children():
@@ -360,15 +369,15 @@ class sgis_editSupp(object):
             pass
         try:
             supp = self.iface.activeLayer().selectedFeatures()[0]
-            suppNo = supp["job_no"]
+            suppNo = supp["supp_number"]
             msg = QMessageBox()
             msg.setWindowTitle('Edit Supplemental')
             msg.setText('SuppNo: ' + suppNo + ' has been selected. Continue?')
             edit = msg.addButton('Edit', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(edit)
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-            msg.exec_()
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+            msg.exec()
             msg.deleteLater()
             QGuiApplication.restoreOverrideCursor()
             if msg.clickedButton() is edit:
@@ -377,7 +386,7 @@ class sgis_editSupp(object):
                 QgsMessageLog.logMessage('Launching form...', 'sGIS', level=Qgis.Info)
                 self.iface.actionToggleEditing().trigger()
                 self.active_edit()
-                QgsMessageLog.logMessage('SuppNo:' + supp["job_no"] + ' has been modified and saved.',
+                QgsMessageLog.logMessage('SuppNo:' + supp["supp_number"] + ' has been modified and saved.',
                                          'sGIS', level=Qgis.Info)
 
                 lyr = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -409,7 +418,7 @@ class sgis_editSupp(object):
             self.iface.setActiveLayer(self.vl)
             f = self.vl.selectedFeatures()[0]
 
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             result = self.iface.openFeatureForm(self.iface.activeLayer(), f, False, True)
             QgsMessageLog.logMessage('RESULT: ' + str(result), 'sGIS', level=Qgis.Info)
 
@@ -457,7 +466,7 @@ class sgis_moveSupp(object):
             cont = msg.addButton('OK', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(cont)
-            msg.exec_()
+            msg.exec()
             msg.deleteLater()
             if msg.clickedButton() is cont:
                 self.iface.actionSelect().trigger()
@@ -469,7 +478,7 @@ class sgis_moveSupp(object):
                 return
         else:
             supp = self.iface.activeLayer().selectedFeatures()[0]
-            suppNo = supp["supp_no"]
+            suppNo = supp["supp_number"]
             msg = QMessageBox()
             msg.setWindowTitle('SELECT Supplemental')
             msg.setText(str(suppNo) + ' is selected. Do you want to move that selection or choose a new selection?')
@@ -477,7 +486,7 @@ class sgis_moveSupp(object):
             new = msg.addButton('New Selection', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(cont)
-            msg.exec_()
+            msg.exec()
             msg.deleteLater()
 
             if msg.clickedButton() is cont:
@@ -489,7 +498,7 @@ class sgis_moveSupp(object):
                 cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
                 if msg.clickedButton() is cont:
                     for a in self.iface.mainWindow().children():
@@ -519,7 +528,7 @@ class sgis_moveSupp(object):
 
         try:
             parcel = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = parcel["job_no"]
+            jobNo = parcel["supp_number"]
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Supplemental')
@@ -527,8 +536,8 @@ class sgis_moveSupp(object):
             edit = msg.addButton('Select Supplemental', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(edit)
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-            msg.exec_()
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+            msg.exec()
             msg.deleteLater()
             QGuiApplication.restoreOverrideCursor()
 
@@ -555,15 +564,15 @@ class sgis_moveSupp(object):
             self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
             self.iface.setActiveLayer(self.vl)
             self.oldF = self.vl.selectedFeatures()[0]
-            self.job_no = self.oldF['job_no']
+            self.job_number = self.oldF['supp_number']
             self.oldSuppType = self.oldF['supp_type']
             self.oldID = self.oldF['id']
             self.attrs = self.oldF.attributes()
 
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
 
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
@@ -604,8 +613,8 @@ class sgis_moveSupp(object):
             edit = msg.addButton('Continue', QMessageBox.AcceptRole)
             cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
             msg.setDefaultButton(edit)
-            QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-            msg.exec_()
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+            msg.exec()
             msg.deleteLater()
             QGuiApplication.restoreOverrideCursor()
 
@@ -683,7 +692,7 @@ class sgis_moveSupp(object):
 
                 self.newF = self.vl.selectedFeatures()[0]
 
-                job_no2 = self.newF['job_no']
+                job_no2 = self.newF['job_number' if self.oldSuppType == 'X' else 'supp_number']
                 lat_lon = self.newF['lat_lon']
                 job_id2 = self.newF['sid']
 

@@ -454,7 +454,7 @@
       <column name="state_id" hidden="0" width="-1" type="field"/>
     </columns>
   </attributetableconfig>
-  <editform>C:/BRS_GIS</editform>
+  <editform></editform>
   <editforminit/>
   <editforminitcodesource>0</editforminitcodesource>
   <editforminitfilepath></editforminitfilepath>

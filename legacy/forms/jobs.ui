@@ -124,7 +124,7 @@
           <string>Job No.</string>
          </property>
          <property name="buddy">
-          <cstring>job_no</cstring>
+          <cstring>job_number</cstring>
          </property>
         </widget>
         <widget class="QLabel" name="label_3">
@@ -178,7 +178,7 @@
           </sizepolicy>
          </property>
         </widget>
-        <widget class="QLineEdit" name="job_no">
+        <widget class="QLineEdit" name="job_number">
          <property name="enabled">
           <bool>false</bool>
          </property>
@@ -1392,7 +1392,7 @@
           <cstring>client_name</cstring>
          </property>
         </widget>
-        <widget class="QPlainTextEdit" name="objectType">
+        <widget class="QPlainTextEdit" name="object_type">
          <property name="enabled">
           <bool>true</bool>
          </property>
@@ -1443,7 +1443,7 @@
           <cstring>town</cstring>
          </property>
         </widget>
-        <zorder>objectType</zorder>
+        <zorder>object_type</zorder>
         <zorder>label_7</zorder>
         <zorder>client_name</zorder>
         <zorder>label_23</zorder>
@@ -1671,7 +1671,7 @@
             <string>Total</string>
            </property>
            <property name="buddy">
-            <cstring>job_no</cstring>
+            <cstring>job_number</cstring>
            </property>
           </widget>
           <widget class="QLineEdit" name="amt_total">
@@ -2248,7 +2248,7 @@
             <string>Deposit Paid</string>
            </property>
            <property name="buddy">
-            <cstring>job_no</cstring>
+            <cstring>job_number</cstring>
            </property>
           </widget>
           <widget class="QLineEdit" name="amt_dep">
@@ -3503,7 +3503,7 @@
   <tabstop>sPerimeter</tabstop>
   <tabstop>area</tabstop>
   <tabstop>map_bk_lot</tabstop>
-  <tabstop>job_no</tabstop>
+  <tabstop>job_number</tabstop>
   <tabstop>date_cad</tabstop>
   <tabstop>copies_cad</tabstop>
   <tabstop>to_cad</tabstop>

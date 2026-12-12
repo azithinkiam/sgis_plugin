@@ -19,16 +19,18 @@ from pypdf import PdfWriter
 
 from win32com import client
 
-from PyQt5.QtCore import QVariant, Qt, QRectF, QSettings
-from PyQt5.QtGui import QIcon, QGuiApplication, QColor
-from PyQt5.QtSql import QSqlDatabase
-from PyQt5.QtWidgets import *
+from qgis.PyQt.QtCore import QVariant, Qt, QRectF, QSettings
+from qgis.PyQt.QtGui import QIcon, QGuiApplication, QColor
+from qgis.PyQt.QtSql import QSqlDatabase
+from qgis.PyQt.QtWidgets import *
 from openpyxl.styles import Alignment
 from processing.core.Processing import Processing
-from qgis._gui import QgsFileWidget
+from qgis.gui import QgsFileWidget
 from qgis.core import *
 from qgis.core import QgsProject, QgsMessageLog, QgsDataSourceUri, Qgis, QgsPrintLayout, QgsUnitTypes, QgsLayoutSize, \
     QgsLayoutItemMap, QgsLayoutItemLabel, QgsLayoutItemScaleBar, QgsLayoutExporter
+
+from .sgis_jobs import parcel_job_locus_address, save_job_boundaries, save_job_centroid, save_job_measurements
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/forms")
 sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
@@ -47,7 +49,7 @@ class sgis_planImportXLSX(object):
         self.action.trigger()
 
     def run(self):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -146,7 +148,7 @@ class sgis_planImportXLSX(object):
                             geom = geom.combine(feat.geometry())
 
                 except Exception as e:
-                    self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+                    self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
                     self.vl.setSubsetString('gid > 1')
                     self.vl.selectByIds([])
                     exc_type, exc_obj, exc_tb = sys.exc_info()
@@ -237,7 +239,7 @@ class sgis_planImportXLSX(object):
                 self.iface.actionToggleEditing().trigger()
                 QGuiApplication.restoreOverrideCursor()
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.vl.setSubsetString('gid > 1')
         self.vl.selectByIds([])
 
@@ -413,7 +415,7 @@ class sgis_suppImportXLSX(object):
 
     def run(self):
         global idsToSel
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -442,7 +444,7 @@ class sgis_suppImportXLSX(object):
             idValue = plan[0]
             size_num = plan[1]
             file_num = plan[2]
-            job_no = plan[3]
+            job_number = plan[3]
             name = plan[4]
             address = plan[5]
             townLA = plan[6]
@@ -551,8 +553,8 @@ class sgis_suppImportXLSX(object):
 
             sid = newF['sid']
 
-            idx = dataProvider.fieldNameIndex('job_no')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no)
+            idx = dataProvider.fieldNameIndex('job_number')
+            self.vl.changeAttributeValue(newF.id(), idx, job_number)
             idx = dataProvider.fieldNameIndex('client_name')
             self.vl.changeAttributeValue(newF.id(), idx, name)
             idx = dataProvider.fieldNameIndex('locus_addr')
@@ -578,9 +580,9 @@ class sgis_suppImportXLSX(object):
             idx = dataProvider.fieldNameIndex('objectid')
             self.vl.changeAttributeValue(newF.id(), idx, idsToSel[0])
             idx = dataProvider.fieldNameIndex('plan_no')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no)
+            self.vl.changeAttributeValue(newF.id(), idx, job_number)
             idx = dataProvider.fieldNameIndex('old_plan')
-            self.vl.changeAttributeValue(newF.id(), idx, job_no + ' (' + job_type + ')')
+            self.vl.changeAttributeValue(newF.id(), idx, job_number + ' (' + job_type + ')')
             idx = dataProvider.fieldNameIndex('lat_lon')
             self.vl.changeAttributeValue(newF.id(), idx, lat_lon)
 
@@ -768,7 +770,7 @@ class sgis_jobImportXLSX(object):
 
     def run(self):
 
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
         cLayer = self.iface.mapCanvas().currentLayer()
 
@@ -813,7 +815,7 @@ class sgis_jobImportXLSX(object):
 
         for job in allJobs:
 
-            job_no = job[0]
+            job_number = job[0]
             name = job[1]
             address = job[2]
             town = job[3]
@@ -823,7 +825,7 @@ class sgis_jobImportXLSX(object):
             job_type = job[5]
             map_bk_lot = job[6]
 
-            QgsMessageLog.logMessage('IMPORTING | ' + str(job_no) + '...', 'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('IMPORTING | ' + str(job_number) + '...', 'sGIS', level=Qgis.Info)
 
             try:
                 sDate = datetime.datetime.strptime(date, '%m/%d/%Y')
@@ -833,17 +835,17 @@ class sgis_jobImportXLSX(object):
             except Exception:
                 pass
 
-            jLayer.setSubsetString("job_no = '{}' ".format(job_no))
+            jLayer.setSubsetString("job_number = '{}' ".format(job_number))
             jIt = jLayer.getFeatures()
 
             for j in jIt:
 
-                if job_no == j['job_no']:
-                    QgsMessageLog.logMessage('WARNING | ' + str(job_no) + ' ALREADY EXISTS in DB!', 'sGIS',
+                if job_number == j['job_number']:
+                    QgsMessageLog.logMessage('WARNING | ' + str(job_number) + ' ALREADY EXISTS in DB!', 'sGIS',
                                              level=Qgis.Info)
                     jLayer.setSubsetString("id > 1")
 
-                    reply = QMessageBox.question(self.iface.mainWindow(), str(job_no) + ' ALREADY EXISTS!',
+                    reply = QMessageBox.question(self.iface.mainWindow(), str(job_number) + ' ALREADY EXISTS!',
                                                  'A duplicate will be created in GIS.  Continue?',
                                                  QMessageBox.Ok, QMessageBox.Cancel)
                     if reply == QMessageBox.Ok:
@@ -852,7 +854,7 @@ class sgis_jobImportXLSX(object):
                     else:
                         jLayer.setSubsetString("id > 1")
                         self.iface.setActiveLayer(jLayer)
-                        QgsMessageLog.logMessage('CANCELLED | ' + str(job_no) + ' import process aborted.', 'sGIS',
+                        QgsMessageLog.logMessage('CANCELLED | ' + str(job_number) + ' import process aborted.', 'sGIS',
                                                  level=Qgis.Info)
                         return
 
@@ -900,14 +902,6 @@ class sgis_jobImportXLSX(object):
                     geom = None
                     for feat in features:
 
-                        for f in nearestIds:
-                            if feat['objectid'] == f:
-                                pass
-                            else:
-                                zipcode = feat['zipcode']
-                                county = feat['county']
-                                l_l = feat['lat_lon']
-
                         if geom == None:
                             geom = feat.geometry()
 
@@ -947,23 +941,29 @@ class sgis_jobImportXLSX(object):
 
                 self.selectLastFeature()
                 newF = self.vl.selectedFeatures()[0]
-
-                lat_lon = formatLL(l_l)
+                try:
+                    newF = save_job_centroid(newF, self.vl)
+                    newF = save_job_measurements(newF, self.vl)
+                    newF = save_job_boundaries(newF, self.vl)
+                    locus_address = parcel_job_locus_address(newF, self.vl)
+                except RuntimeError as error:
+                    QgsMessageLog.logMessage('Job import stopped: {}'.format(error), 'sGIS', level=Qgis.Warning)
+                    QMessageBox.critical(self.iface.mainWindow(), 'Job import stopped', str(error))
+                    QGuiApplication.restoreOverrideCursor()
+                    return
 
                 self.iface.actionToggleEditing().trigger()
 
-                sid = newF['sid']
+                job_id = newF['job_id']
 
-                idx = dataProvider.fieldNameIndex('job_no')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no)
+                idx = dataProvider.fieldNameIndex('job_number')
+                self.vl.changeAttributeValue(newF.id(), idx, job_number)
                 idx = dataProvider.fieldNameIndex('locus_addr')
-                self.vl.changeAttributeValue(newF.id(), idx, address)
-                idx = dataProvider.fieldNameIndex('town')
-                self.vl.changeAttributeValue(newF.id(), idx, sTown)
-                idx = dataProvider.fieldNameIndex('county')
-                self.vl.changeAttributeValue(newF.id(), idx, county)
-                idx = dataProvider.fieldNameIndex('zipcode')
-                self.vl.changeAttributeValue(newF.id(), idx, zipcode)
+                if not self.vl.changeAttributeValue(newF.id(), idx, locus_address if locus_address is not None else address):
+                    QMessageBox.critical(self.iface.mainWindow(), 'Job import stopped',
+                                         'The job remains saved, but its locus address could not be updated. Review the jobs edits before retrying.')
+                    QGuiApplication.restoreOverrideCursor()
+                    return
                 idx = dataProvider.fieldNameIndex('date_requested')
                 self.vl.changeAttributeValue(newF.id(), idx, date)
                 idx = dataProvider.fieldNameIndex('map_bk_lot')
@@ -975,14 +975,24 @@ class sgis_jobImportXLSX(object):
                 idx = dataProvider.fieldNameIndex('objectid')
                 self.vl.changeAttributeValue(newF.id(), idx, idsToSel[0])
                 idx = dataProvider.fieldNameIndex('plan_no')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no)
+                self.vl.changeAttributeValue(newF.id(), idx, job_number)
                 idx = dataProvider.fieldNameIndex('old_plan')
-                self.vl.changeAttributeValue(newF.id(), idx, job_no + ' (' + job_type + ')')
-                idx = dataProvider.fieldNameIndex('lat_lon')
-                self.vl.changeAttributeValue(newF.id(), idx, lat_lon)
+                self.vl.changeAttributeValue(newF.id(), idx, job_number + ' (' + job_type + ')')
 
                 self.vl.updateFields()
-                self.iface.activeLayer().commitChanges()
+                if not self.vl.commitChanges():
+                    QMessageBox.critical(self.iface.mainWindow(), 'Job import stopped',
+                                         'The job remains saved, but its imported attributes could not be saved: {}. Review the jobs edits before retrying.'.format(
+                                             '; '.join(self.vl.commitErrors())))
+                    QGuiApplication.restoreOverrideCursor()
+                    return
+                saved = self.vl.getFeature(newF.id())
+                expected_locus = locus_address if locus_address is not None else address
+                if not saved.isValid() or QgsVariantUtils.isNull(saved['locus_addr']) or str(saved['locus_addr']) != expected_locus:
+                    QMessageBox.critical(self.iface.mainWindow(), 'Job import stopped',
+                                         'The job remains saved, but its locus address could not be verified.')
+                    QGuiApplication.restoreOverrideCursor()
+                    return
 
                 self.abutters_dialog = sgis_abutters(self.iface)
                 self.abutters_dialog.run()
@@ -1002,7 +1012,7 @@ class sgis_jobImportXLSX(object):
 
                 self.iface.actionToggleEditing().trigger()
                 idx = dataProvider.fieldNameIndex('jobs_id')
-                self.vl.changeAttributeValue(newF.id(), idx, sid)
+                self.vl.changeAttributeValue(newF.id(), idx, job_id)
                 idx = dataProvider.fieldNameIndex('contact_name')
                 self.vl.changeAttributeValue(newF.id(), idx, name)
                 idx = dataProvider.fieldNameIndex('contact_type')
@@ -1028,7 +1038,7 @@ class sgis_jobImportXLSX(object):
                 exc_type, exc_obj, exc_tb = sys.exc_info()
                 fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
 
-                QgsMessageLog.logMessage('ERROR: | ' + str(job_no) + ' with ' + str(maps[x]) + ' | ' + 'Details: '
+                QgsMessageLog.logMessage('ERROR: | ' + str(job_number) + ' with ' + str(maps[x]) + ' | ' + 'Details: '
                                          + str(exc_type) + ' ' + str(fname) + ' ' + str(exc_tb.tb_lineno)
                                          + ' ' + str(e), 'sGIS', level=Qgis.Info)
 

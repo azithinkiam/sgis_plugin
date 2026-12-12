@@ -94,10 +94,10 @@
           <string>Supp. No.</string>
          </property>
          <property name="buddy">
-          <cstring>job_no</cstring>
+          <cstring>job_number</cstring>
          </property>
         </widget>
-        <widget class="QLineEdit" name="job_no">
+        <widget class="QLineEdit" name="job_number">
          <property name="enabled">
           <bool>true</bool>
          </property>
@@ -403,7 +403,7 @@
           <string>Rev No.</string>
          </property>
          <property name="buddy">
-          <cstring>job_no</cstring>
+          <cstring>job_number</cstring>
          </property>
         </widget>
         <widget class="QLineEdit" name="rev_no">
@@ -881,7 +881,7 @@
           <cstring>client_name</cstring>
          </property>
         </widget>
-        <widget class="QPlainTextEdit" name="objectType">
+        <widget class="QPlainTextEdit" name="object_type">
          <property name="enabled">
           <bool>true</bool>
          </property>
@@ -1422,7 +1422,7 @@
   <tabstop>sPerimeter</tabstop>
   <tabstop>area</tabstop>
   <tabstop>map_bk_lot</tabstop>
-  <tabstop>job_no</tabstop>
+  <tabstop>job_number</tabstop>
  </tabstops>
  <resources/>
  <connections/>

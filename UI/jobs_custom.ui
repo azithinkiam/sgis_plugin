@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>JobForm</class>
+ <widget class="QWidget" name="JobForm">
+  <property name="windowTitle"><string>Job Record</string></property>
+  <property name="minimumSize"><size><width>760</width><height>560</height></size></property>
+  <property name="styleSheet"><string notr="true">
+   QWidget#JobForm, QWidget#jobContent, QWidget#locationContent { background: #0d1117; color: #e6edf3; }
+   QLabel { color: #c9d1d9; }
+   QLabel#header { color: #f0f6fc; font-size: 19px; font-weight: 600; padding: 6px; }
+   QScrollArea { border: none; background: #0d1117; }
+   QGroupBox { background: #161b22; color: #79b8ff; border: 1px solid #30363d; border-radius: 8px; margin-top: 14px; padding: 16px 12px 12px; font-weight: 600; }
+   QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; }
+   QLineEdit, QPlainTextEdit { background: #0d1117; color: #f0f6fc; border: 1px solid #484f58; border-radius: 5px; padding: 5px 7px; min-height: 20px; font-weight: normal; }
+   QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #58a6ff; }
+   QLineEdit:read-only { color: #8b949e; background: #1c2128; }
+   QTabWidget::pane { border: 1px solid #30363d; border-radius: 6px; background: #0d1117; }
+   QTabBar::tab { background: #161b22; color: #8b949e; padding: 9px 16px; border: 1px solid #30363d; }
+   QTabBar::tab:selected { background: #1f6feb; color: #ffffff; }
+   QTableWidget { background: #0d1117; color: #f0f6fc; border: 1px solid #30363d; selection-background-color: #1f6feb; gridline-color: #30363d; }
+   QHeaderView::section { background: #21262d; color: #c9d1d9; padding: 5px; border: 1px solid #30363d; }
+   QPushButton { background: #30363d; color: #f0f6fc; border: 1px solid #484f58; border-radius: 5px; padding: 6px 10px; }
+   QPushButton:hover { background: #484f58; }
+  </string></property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item><widget class="QLineEdit" name="folder_contact_id"><property name="visible"><bool>false</bool></property></widget></item>
+   <item><widget class="QLabel" name="header"><property name="text"><string>sGIS - Job Record</string></property></widget></item>
+   <item><widget class="QTabWidget" name="pages">
+	<widget class="QWidget" name="jobPage"><attribute name="title"><string>Job and Contacts</string></attribute><layout class="QVBoxLayout" name="jobPageLayout">
+	 <item><widget class="QScrollArea" name="jobScroll"><property name="widgetResizable"><bool>true</bool></property><widget class="QWidget" name="jobContent"><layout class="QVBoxLayout" name="jobContentLayout">
+	  <item><widget class="QGroupBox" name="jobGroup"><property name="title"><string>Job Details</string></property><layout class="QGridLayout" name="jobGrid">
+	   <item row="0" column="0"><widget class="QLabel" name="label_job_number"><property name="text"><string>Job Number</string></property></widget></item><item row="0" column="1"><widget class="QLineEdit" name="job_number"/></item>
+	   <item row="0" column="2"><widget class="QLabel" name="label_status"><property name="text"><string>Status</string></property></widget></item><item row="0" column="3"><widget class="QLineEdit" name="status"/></item>
+	   <item row="1" column="0"><widget class="QLabel" name="label_state_id"><property name="text"><string>State ID</string></property></widget></item><item row="1" column="1"><widget class="QLineEdit" name="state_id"/></item>
+	   <item row="1" column="2"><widget class="QLabel" name="label_object_type"><property name="text"><string>Object Type</string></property></widget></item><item row="1" column="3"><widget class="QLineEdit" name="object_type"/></item>
+	   <item row="2" column="0"><widget class="QLabel" name="label_notes"><property name="text"><string>Notes</string></property></widget></item><item row="2" column="1" colspan="3"><widget class="QPlainTextEdit" name="notes"><property name="minimumHeight"><number>85</number></property></widget></item>
+	  </layout></widget></item>
+	  <item><widget class="QGroupBox" name="folderLabelGroup"><property name="title"><string>Folder Face Label</string></property><layout class="QGridLayout" name="folderLabelGrid">
+	   <item row="0" column="0"><widget class="QLabel" name="label_folder_contact_id"><property name="text"><string>Folder Name</string></property></widget></item><item row="0" column="1" colspan="3"><widget class="QComboBox" name="folder_name_contact"><property name="toolTip"><string>Select a contact linked to this job for the folder name.</string></property></widget></item>
+	   <item row="1" column="0"><widget class="QLabel" name="label_folder_type"><property name="text"><string>Folder Type</string></property></widget></item><item row="1" column="1"><widget class="QLineEdit" name="folder_type"/></item><item row="1" column="2"><widget class="QLabel" name="label_job_type"><property name="text"><string>Job Type</string></property></widget></item><item row="1" column="3"><widget class="QLineEdit" name="job_type"/></item>
+	   <item row="2" column="0"><widget class="QLabel" name="label_job_subtype"><property name="text"><string>Job Subtype</string></property></widget></item><item row="2" column="1"><widget class="QLineEdit" name="job_subtype"/></item><item row="2" column="2"><widget class="QLabel" name="label_date_due"><property name="text"><string>Due Date</string></property></widget></item><item row="2" column="3"><widget class="QgsDateTimeEdit" name="date_due"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+	  </layout></widget></item>
+	  <item><widget class="QGroupBox" name="contactsGroup"><property name="title"><string>Contacts</string></property><layout class="QVBoxLayout" name="contactsLayout">
+	   <item><widget class="QLabel" name="contact_summary"><property name="wordWrap"><bool>true</bool></property><property name="text"><string>Loading contacts...</string></property></widget></item>
+	   <item><widget class="QTableWidget" name="job_contacts_table"><property name="minimumHeight"><number>160</number></property><property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property><property name="selectionBehavior"><enum>QAbstractItemView::SelectionBehavior::SelectRows</enum></property><property name="selectionMode"><enum>QAbstractItemView::SelectionMode::SingleSelection</enum></property></widget></item>
+	   <item><layout class="QHBoxLayout" name="contactButtons">
+		<item><widget class="QPushButton" name="link_contact"><property name="text"><string>Link Existing</string></property></widget></item>
+		<item><widget class="QPushButton" name="create_contact"><property name="text"><string>Create Contact</string></property></widget></item>
+		<item><widget class="QPushButton" name="primary_contact"><property name="text"><string>Set Primary</string></property></widget></item>
+		<item><widget class="QPushButton" name="contact_role_button"><property name="text"><string>Edit Job Role</string></property></widget></item>
+		<item><widget class="QPushButton" name="unlink_contact"><property name="text"><string>Unlink</string></property></widget></item>
+		<item><widget class="QPushButton" name="manage_contacts"><property name="text"><string>Open Contacts</string></property></widget></item>
+		<item><widget class="QPushButton" name="refresh_contacts"><property name="text"><string>Refresh</string></property></widget></item>
+	   </layout></item>
+	   <item><widget class="QLabel" name="contact_hint"><property name="wordWrap"><bool>true</bool></property><property name="text"><string>New contacts and their links are saved immediately. Other link changes use the job_contacts edit session; save or discard those edits in QGIS. Cancelling this form does not necessarily discard them.</string></property></widget></item>
+	  </layout></widget></item>
+	 </layout></widget></widget></item>
+	</layout></widget>
+	<widget class="QWidget" name="locationPage"><attribute name="title"><string>Location and Geometry</string></attribute><layout class="QVBoxLayout" name="locationPageLayout">
+	 <item><widget class="QScrollArea" name="locationScroll"><property name="widgetResizable"><bool>true</bool></property><widget class="QWidget" name="locationContent"><layout class="QVBoxLayout" name="locationContentLayout">
+	  <item><widget class="QGroupBox" name="locationGroup"><property name="title"><string>Location and Measurements</string></property><layout class="QGridLayout" name="locationGrid">
+	   <item row="0" column="0"><widget class="QLabel" name="label_locus_addr"><property name="text"><string>Locus Address</string></property></widget></item><item row="0" column="1" colspan="3"><widget class="QLineEdit" name="locus_addr"/></item>
+	   <item row="1" column="0"><widget class="QLabel" name="label_map_bk_lot"><property name="text"><string>Map / Book / Lot</string></property></widget></item><item row="1" column="1" colspan="3"><widget class="QLineEdit" name="map_bk_lot"/></item>
+	   <item row="2" column="0"><widget class="QLabel" name="label_town"><property name="text"><string>Town</string></property></widget></item><item row="2" column="1"><widget class="QLineEdit" name="town"/></item><item row="2" column="2"><widget class="QLabel" name="label_county"><property name="text"><string>County</string></property></widget></item><item row="2" column="3"><widget class="QLineEdit" name="county"/></item>
+	   <item row="3" column="0"><widget class="QLabel" name="label_state"><property name="text"><string>State</string></property></widget></item><item row="3" column="1"><widget class="QLineEdit" name="state"/></item><item row="3" column="2"><widget class="QLabel" name="label_zip"><property name="text"><string>ZIP Code</string></property></widget></item><item row="3" column="3"><widget class="QLineEdit" name="zip"/></item>
+	   <item row="4" column="0"><widget class="QLabel" name="label_lat_lon"><property name="text"><string>Latitude / Longitude</string></property></widget></item><item row="4" column="1" colspan="3"><widget class="QLineEdit" name="lat_lon"/></item>
+	   <item row="5" column="0"><widget class="QLabel" name="label_area"><property name="text"><string>Area</string></property></widget></item><item row="5" column="1"><widget class="QLineEdit" name="area"/></item><item row="5" column="2"><widget class="QLabel" name="label_perimeter"><property name="text"><string>Perimeter</string></property></widget></item><item row="5" column="3"><widget class="QLineEdit" name="perimeter"/></item>
+	  </layout></widget></item>
+	  <item><spacer name="locationSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>30</height></size></property></spacer></item>
+	 </layout></widget></widget></item>
+	</layout></widget>
+   </widget></item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget><class>QgsDateTimeEdit</class><extends>QDateTimeEdit</extends><header>qgis.gui</header></customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,11 +1,20 @@
 ﻿import sys
 
-from PyQt5.QtCore import QVariant, Qt, QRectF, QSettings
-from PyQt5.QtWidgets import QAction, QMessageBox
-from PyQt5.QtGui import QGuiApplication
+from qgis.PyQt.QtCore import QVariant, Qt, QRectF, QSettings
+from qgis.PyQt.QtWidgets import QAction, QMessageBox
+from qgis.PyQt.QtGui import QGuiApplication
 
 from qgis.core import QgsProject, QgsMessageLog, QgsDataSourceUri, Qgis, QgsPrintLayout, QgsUnitTypes, QgsLayoutSize, \
     QgsLayoutItemMap, QgsLayoutItemLabel, QgsLayoutItemScaleBar, QgsLayoutExporter
+
+if not hasattr(QMessageBox, "Ok"):
+    QMessageBox.Ok = QMessageBox.StandardButton.Ok
+if not hasattr(QMessageBox, "Cancel"):
+    QMessageBox.Cancel = QMessageBox.StandardButton.Cancel
+if not hasattr(QMessageBox, "Yes"):
+    QMessageBox.Yes = QMessageBox.StandardButton.Yes
+if not hasattr(QMessageBox, "No"):
+    QMessageBox.No = QMessageBox.StandardButton.No
 
 class sgis_newPlan(object):
 
@@ -23,10 +32,9 @@ class sgis_newPlan(object):
         self.action = QAction("Create New Plan", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
         self.action.trigger()
-        self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
     def run(self):
-        self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+        self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
         self.iface.setActiveLayer(self.vl)
 
         reply = QMessageBox.question(self.iface.mainWindow(), 'New Plan',
@@ -36,7 +44,6 @@ class sgis_newPlan(object):
             if self.selComp == 1:
                 return
             else:
-                self.newJob = 1
                 if self.count == 0:
                     for a in self.iface.mainWindow().children():
                         if a.objectName() == 'mActionDeselectAll':
@@ -46,34 +53,39 @@ class sgis_newPlan(object):
                             self.count = self.count + 1
                 else:
                     self.iface.actionSelect().trigger()
+                self.newJob = 1
+                self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
 
         else:
             QgsMessageLog.logMessage('DEBUG: Plan creation cancelled.', 'sGIS', level=Qgis.Info)
 
-    def select_changed(self):
+    def select_changed(self, changed_layer=None):
 
-        if self.newJob == 0:
+        if self.newJob == 0 or (changed_layer is not None and changed_layer != self.vl):
             return
         else:
-            vLayer = self.iface.activeLayer()
+            vLayer = self.vl
             feats_count = vLayer.selectedFeatureCount()
+            if not feats_count:
+                return
 
             msg = QMessageBox()
             msg.setWindowTitle('Selection')
             msg.setText(str(feats_count) + ' features have been selected. Continue?')
-            create = msg.addButton('Continue', QMessageBox.AcceptRole)
-            cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
+            create = msg.addButton('Continue', QMessageBox.ButtonRole.AcceptRole)
+            cancel = msg.addButton('Cancel', QMessageBox.ButtonRole.RejectRole)
             msg.setDefaultButton(create)
-            msg.exec_()
+            msg.exec()
             msg.deleteLater()
 
             QGuiApplication.restoreOverrideCursor()
 
             if msg.clickedButton() is create:
 
+                    self.newJob = 0
+                    self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
                     QgsMessageLog.logMessage('Plan creation will begin...', 'sGIS', level=Qgis.Info)
                     self.iface.actionCopyFeatures().trigger()
-                    self.newJob = 0
                     self.vl = QgsProject.instance().mapLayersByName('plans')[0]
                     self.iface.setActiveLayer(self.vl)
 
@@ -100,7 +112,7 @@ class sgis_newPlan(object):
                     try:
                         self.iface.actionToggleEditing().trigger()
                         f = self.vl.selectedFeatures()[0]
-                        QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
+                        QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
                         self.iface.openFeatureForm(self.iface.activeLayer(), f, False, True)
                         QGuiApplication.restoreOverrideCursor()
                     except Exception as e:
@@ -130,9 +142,9 @@ class sgis_newPlan(object):
                     self.iface.setActiveLayer(lyr)
                     self.iface.messageBar().clearWidgets()
 
-            elif msg.clickedButton() is cancel:
+            else:
+                self.newJob = 0
                 self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                # QGuiApplication.restoreOverrideCursor()
                 return
 
     def active_edit(self):
@@ -567,14 +579,14 @@ class sgis_movePlan(object):
             self.vl = QgsProject.instance().mapLayersByName('plans')[0]
             self.iface.setActiveLayer(self.vl)
             self.oldF = self.vl.selectedFeatures()[0]
-            self.job_no = self.oldF['plan_no']
+            self.job_number = self.oldF['plan_no']
             self.attrs = self.oldF.attributes()
 
             QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
-            QgsMessageLog.logMessage('SOURCE: ' + self.job_no + ' has been selected.', 'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('SOURCE: ' + self.job_number + ' has been selected.', 'sGIS', level=Qgis.Info)
 
-            self.vl = QgsProject.instance().mapLayersByName('Parcels')[0]
+            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
             self.iface.setActiveLayer(self.vl)
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',

@@ -1,11 +1,37 @@
 ﻿from ast import Try
-from PyQt5.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QSizePolicy, QTextEdit, QDialogButtonBox, QLabel, \
+from decimal import Decimal, InvalidOperation
+from qgis.PyQt.QtCore import QSignalBlocker, QTimer
+from qgis.PyQt.QtWidgets import QLineEdit, QToolButton, QStackedWidget, QSizePolicy, QTextEdit, QDialogButtonBox, QLabel, \
     QPlainTextEdit, QComboBox, QPushButton
+from qgis.core import QgsMessageLog, Qgis
 
 # nameField = None
 
 myDialog = None
 stackedWidget = None
+
+
+def format_perimeter(widget, display_only=False):
+    text = widget.text().strip()
+    if not text or text.upper() == 'NULL':
+        return
+    try:
+        value = Decimal(text)
+        if not value.is_finite():
+            raise InvalidOperation
+        formatted = format(value, '.2f')
+    except InvalidOperation:
+        QgsMessageLog.logMessage('Cannot format the job perimeter: value is not a finite number.',
+                                 'sGIS', level=Qgis.Warning)
+        return
+    if text != formatted:
+        if display_only:
+            blocker = QSignalBlocker(widget)
+            widget.setText(formatted)
+            del blocker
+        else:
+            widget.setText(formatted)
+
 
 def formOpen(dialog, layerid, featureid):
 
@@ -49,11 +75,14 @@ def formOpen(dialog, layerid, featureid):
     lowtide_hrs = dialog.findChild(QLineEdit, "lowtide_hrs")
     client_role = dialog.findChild(QLineEdit, "folder_type")
     zd = dialog.findChild(QLineEdit, "zdistrict")
-    objectType = dialog.findChild(QPlainTextEdit, "objectType")
+    objectType = dialog.findChild(QPlainTextEdit, "object_type")
     mbl = dialog.findChild(QPlainTextEdit, "map_bk_lot")
     lblOT = dialog.findChild(QLabel, "label_ot")
     lblMBL = dialog.findChild(QLabel, "label_mbl")
-
+    perimeter = dialog.findChild(QLineEdit, "perimeter")
+    if perimeter is not None:
+        perimeter.editingFinished.connect(lambda: format_perimeter(perimeter))
+        QTimer.singleShot(0, lambda: format_perimeter(perimeter, display_only=True))
 
     try:
         s = dialog.findChild(QStackedWidget, "stackedWidget")

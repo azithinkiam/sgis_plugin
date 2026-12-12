@@ -8,19 +8,131 @@ from qgis.core import (
     QgsProject, QgsMessageLog, Qgis, QgsVectorLayer, QgsField,
     QgsProcessingFeedback, QgsProcessingFeatureSourceDefinition, QgsFeatureRequest, QgsProperty, QgsVectorFileWriter, edit
 )
-from PyQt5.QtWidgets import QAction, QMessageBox, QLineEdit
-from PyQt5.QtGui import QGuiApplication
-from PyQt5.QtCore import Qt, QVariant
+from qgis.PyQt.QtWidgets import QAction, QMessageBox, QLineEdit
+from qgis.PyQt.QtGui import QGuiApplication
+from qgis.PyQt.QtCore import Qt, QVariant, QTimer
+from qgis.gui import QgsMapToolIdentifyFeature
 
-from .sgis_config import jobsPath, dbPass
+from .sgis_config import dbPass
+from .sgis_job_folder_ui import jobFolders
+
+if not hasattr(QMessageBox, "Ok"):
+    QMessageBox.Ok = QMessageBox.StandardButton.Ok
+if not hasattr(QMessageBox, "Cancel"):
+    QMessageBox.Cancel = QMessageBox.StandardButton.Cancel
+if not hasattr(QMessageBox, "Yes"):
+    QMessageBox.Yes = QMessageBox.StandardButton.Yes
+if not hasattr(QMessageBox, "No"):
+    QMessageBox.No = QMessageBox.StandardButton.No
+
+class _OutputJobMapTool(QgsMapToolIdentifyFeature):
+    def __init__(self, iface, jobs, resume):
+        super().__init__(iface.mapCanvas(), jobs)
+        self.iface = iface
+        self.jobs = jobs
+        self.resume = resume
+        self.previous_tool = self.canvas().mapTool()
+        self.message = None
+        self.featureIdentified.connect(self.select_job)
+
+    def select_job(self, feature):
+        if not feature.isValid():
+            self.iface.messageBar().pushWarning('Select Job', 'The selected job is no longer available.')
+            return
+        self.jobs.selectByIds([feature.id()])
+        self.iface.setActiveLayer(self.jobs)
+        message = QMessageBox(self.iface.mainWindow())
+        message.setWindowTitle('Select Job')
+        message.setText('Job {} has been selected. Continue?'.format(feature['job_number']))
+        generate = message.addButton('Generate Output', QMessageBox.ButtonRole.AcceptRole)
+        choose = message.addButton('Select Another Job', QMessageBox.ButtonRole.ActionRole)
+        message.addButton('Cancel', QMessageBox.ButtonRole.RejectRole)
+        message.setDefaultButton(generate)
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+        try:
+            message.exec()
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        clicked = message.clickedButton()
+        message.deleteLater()
+        if clicked is choose:
+            self.jobs.removeSelection()
+            return
+        if clicked is not generate:
+            self.restore_tool()
+            return
+        resume = self.resume
+        self.resume = None
+        self.restore_tool()
+        QTimer.singleShot(0, resume)
+
+    def restore_tool(self):
+        if self.previous_tool is not None:
+            self.canvas().setMapTool(self.previous_tool)
+        else:
+            self.canvas().unsetMapTool(self)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.restore_tool()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+    def deactivate(self):
+        super().deactivate()
+        if self.message is not None:
+            self.iface.messageBar().popWidget(self.message)
+            self.message = None
+        if self.resume is not None:
+            QgsMessageLog.logMessage('Output cancelled during map job selection.', 'sGIS', level=Qgis.Info)
+            self.resume = None
+        if getattr(self.iface, '_sgis_output_job_picker', None) is self:
+            self.iface._sgis_output_job_picker = None
+        self.deleteLater()
+
 
 # Utility Functions
+def get_output_job(iface, resume):
+    layers = QgsProject.instance().mapLayersByName('jobs')
+    if len(layers) != 1 or not isinstance(layers[0], QgsVectorLayer) or not layers[0].isValid():
+        QMessageBox.warning(iface.mainWindow(), 'Select Job', 'Exactly one valid jobs layer is required to prepare outputs.')
+        return None
+    jobs = layers[0]
+    iface.setActiveLayer(jobs)
+    selected = jobs.selectedFeatures()
+    if len(selected) == 1:
+        return selected[0]
+    previous_picker = getattr(iface, '_sgis_output_job_picker', None)
+    if previous_picker is not None:
+        previous_picker.restore_tool()
+    reply = QMessageBox.question(
+        iface.mainWindow(), 'Select Job', 'Click OK and select the correct job on the map for the output.',
+        QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Ok)
+    if reply != QMessageBox.StandardButton.Ok:
+        QgsMessageLog.logMessage('Output cancelled before job selection.', 'sGIS', level=Qgis.Info)
+        return None
+    jobs.removeSelection()
+    picker = _OutputJobMapTool(iface, jobs, resume)
+    iface._sgis_output_job_picker = picker
+    node = QgsProject.instance().layerTreeRoot().findLayer(jobs.id())
+    if node is not None:
+        node.setItemVisibilityChecked(True)
+    iface.mapCanvas().setMapTool(picker)
+    picker.message = iface.messageBar().createMessage(
+        'Select Job', 'Click a job on the map, then confirm to generate the output. Press Esc or choose another map tool to cancel.')
+    iface.messageBar().pushWidget(picker.message, Qgis.Info)
+    return None
+
+
 def resetLegend():
     root = QgsProject.instance().layerTreeRoot()
     for child in root.children():
         child.setExpanded(False)
     aGroup = root.findGroup('Surveyor')
-    aGroup.setExpanded(True)
+    if aGroup is not None:
+        aGroup.setExpanded(True)
     # Uncheck orthoCoastalMidcoast2023 layer if present
     ortho_layer = QgsProject.instance().mapLayersByName('orthoCoastalMidcoast2023')
     if ortho_layer:
@@ -29,55 +141,6 @@ def resetLegend():
             layer_node.setItemVisibilityChecked(False)
 
 
-
-def jobFolders(jobNo):
-    year = datetime.datetime.today().strftime('%Y')
-    jobYear = '20' + jobNo[:2]
-    if jobYear == year:
-        year = year
-    else:
-        year = jobYear
-    path = os.path.join(jobsPath, jobYear, jobNo)
-    jipath = os.path.join(path, "Job_Info")
-    dwgpath = os.path.join(path, "dwg")
-    frcpath = os.path.join(path, "From_Others")
-    gispath = os.path.join(path, "GIS")
-    ppath = os.path.join(path, "prints")
-    supath = os.path.join(path, "survey")
-    panopath = os.path.join(supath, "360Pano")
-    rspath = os.path.join(path, "research")
-
-    QgsMessageLog.logMessage('Checking output folder: ' + path + '...', 'sGIS', level=Qgis.Info)
-    if not os.path.exists(path):
-        os.makedirs(path)
-        os.makedirs(jipath)
-        os.makedirs(dwgpath)
-        os.makedirs(gispath)
-        os.makedirs(frcpath)
-        os.makedirs(ppath)
-        os.makedirs(supath)
-        os.makedirs(panopath)
-        os.makedirs(rspath)
-
-    if not os.path.exists(jipath):
-        os.makedirs(jipath)
-    if not os.path.exists(dwgpath):
-        os.makedirs(dwgpath)
-    if not os.path.exists(gispath):
-        os.makedirs(gispath)
-    if not os.path.exists(frcpath):
-        os.makedirs(frcpath)
-    if not os.path.exists(ppath):
-        os.makedirs(ppath)
-    if not os.path.exists(supath):
-        os.makedirs(supath)
-    if not os.path.exists(rspath):
-        os.makedirs(rspath)
-    if not os.path.exists(panopath):
-        os.makedirs(panopath)
-
-    cmdpath = os.path.dirname(os.path.realpath(__file__)) + '\\360Tools\\coords.cmd'
-    shutil.copy(cmdpath, panopath)
 
 # Classes
 class sgis_bulkMapExport(object):
@@ -92,7 +155,7 @@ class sgis_bulkMapExport(object):
         self.iface = iface
 
     def run(self):
-        from PyQt5.QtWidgets import QMessageBox, QApplication
+        from qgis.PyQt.QtWidgets import QMessageBox, QApplication
 
         layer = self.iface.activeLayer()
         if not layer:
@@ -116,7 +179,7 @@ class sgis_bulkMapExport(object):
         )
 
     def on_selection_changed(self):
-        from PyQt5.QtWidgets import QMessageBox, QApplication
+        from qgis.PyQt.QtWidgets import QMessageBox, QApplication
 
         layer = self.iface.activeLayer()
         selected = layer.selectedFeatures()
@@ -156,12 +219,11 @@ class sgis_deleteFeature(object):
         msg.setWindowTitle('DELETE Feature')
         msg.setText('Which type of feature do you want to delete?')
         job = msg.addButton('Job', QMessageBox.AcceptRole)
-        plan = msg.addButton('Plan', QMessageBox.AcceptRole)
         supp = msg.addButton('Supplemental', QMessageBox.AcceptRole)
         cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
         msg.setDefaultButton(job)
-        QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-        msg.exec_()
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+        msg.exec()
         msg.deleteLater()
         QGuiApplication.restoreOverrideCursor()
 
@@ -180,7 +242,7 @@ class sgis_deleteFeature(object):
                 cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
                 if msg.clickedButton() is cont:
                     self.iface.actionSelect().trigger()
@@ -200,7 +262,7 @@ class sgis_deleteFeature(object):
                 new = msg.addButton('New Selection', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
 
                 if msg.clickedButton() is cont:
@@ -217,7 +279,7 @@ class sgis_deleteFeature(object):
                     cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                     cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                     msg.setDefaultButton(cont)
-                    msg.exec_()
+                    msg.exec()
                     msg.deleteLater()
                     if msg.clickedButton() is cont:
                         for a in self.iface.mainWindow().children():
@@ -240,81 +302,6 @@ class sgis_deleteFeature(object):
                         self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
                     except Exception as e:
                         pass
-        elif msg.clickedButton() is plan:
-            # do plan stuff
-            self.vl = QgsProject.instance().mapLayersByName('plans')[0]
-            self.iface.setActiveLayer(self.vl)
-
-            vLayer = self.iface.activeLayer()
-            feats_count = vLayer.selectedFeatureCount()
-
-            if feats_count == 0:
-                msg = QMessageBox()
-                msg.setWindowTitle('Selection')
-                msg.setText('Choose the plan you wish to delete and click OK to proceed.')
-                cont = msg.addButton('Continue', QMessageBox.AcceptRole)
-                cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-                msg.setDefaultButton(cont)
-                msg.exec_()
-                msg.deleteLater()
-                if msg.clickedButton() is cont:
-                    self.iface.actionSelect().trigger()
-                else:
-                    try:
-                        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                    except Exception as e:
-                        pass
-                    return
-            else:
-                msg = QMessageBox()
-                msg.setWindowTitle('Selection')
-                msg.setText(
-                    str(feats_count) + ' feature(s) are selected. Do you want to delete the current selection '
-                                       'or choose a selection?')
-                cont = msg.addButton('Continue', QMessageBox.AcceptRole)
-                new = msg.addButton('New Selection', QMessageBox.AcceptRole)
-                cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-                msg.setDefaultButton(cont)
-                msg.exec_()
-                msg.deleteLater()
-
-                if msg.clickedButton() is cont:
-                    try:
-                        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                    except Exception as e:
-                        pass
-                    self.select_changed()
-
-                elif msg.clickedButton() is new:
-                    msg = QMessageBox()
-                    msg.setWindowTitle('Selection')
-                    msg.setText('Choose the plan you wish to delete and click OK to proceed.')
-                    cont = msg.addButton('Continue', QMessageBox.AcceptRole)
-                    cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-                    msg.setDefaultButton(cont)
-                    msg.exec_()
-                    msg.deleteLater()
-                    if msg.clickedButton() is cont:
-                        for a in self.iface.mainWindow().children():
-
-                            if a.objectName() == 'mActionDeselectAll':
-                                a.trigger()
-                                QgsMessageLog.logMessage('FIRST RUN: Previous selection has been cleared.',
-                                                         'sGIS', level=Qgis.Info)
-                                QgsMessageLog.logMessage('Plan deletion starting...', 'sGIS', level=Qgis.Info)
-                                self.iface.actionSelect().trigger()
-                    elif msg.clickedButton() is cancel:
-                        try:
-                            self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                        except Exception as e:
-                            pass
-
-                elif msg.clickedButton() is cancel:
-                    QgsMessageLog.logMessage('DEBUG: Plan deletion cancelled.', 'sGIS', level=Qgis.Info)
-                    try:
-                        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                    except Exception as e:
-                        pass
         elif msg.clickedButton() is supp:
             # do supp stuff
             self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -330,7 +317,7 @@ class sgis_deleteFeature(object):
                 cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
                 if msg.clickedButton() is cont:
                     self.iface.actionSelect().trigger()
@@ -350,7 +337,7 @@ class sgis_deleteFeature(object):
                 new = msg.addButton('New Selection', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(cont)
-                msg.exec_()
+                msg.exec()
                 msg.deleteLater()
 
                 if msg.clickedButton() is cont:
@@ -367,7 +354,7 @@ class sgis_deleteFeature(object):
                     cont = msg.addButton('Continue', QMessageBox.AcceptRole)
                     cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                     msg.setDefaultButton(cont)
-                    msg.exec_()
+                    msg.exec()
                     msg.deleteLater()
                     if msg.clickedButton() is cont:
                         for a in self.iface.mainWindow().children():
@@ -405,15 +392,15 @@ class sgis_deleteFeature(object):
             parcel = self.iface.activeLayer().selectedFeatures()[0]
 
             if layerActive.name() == 'jobs':
-                jobNo = parcel["job_no"]
+                jobNo = parcel["job_number"]
                 msg = QMessageBox()
                 msg.setWindowTitle('DELETE Job')
                 msg.setText('JobNo: ' + jobNo + ' has been selected. Continue?\n\nNOTE: This action CANNOT be undone!')
                 delete = msg.addButton('Delete Job', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(delete)
-                QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-                msg.exec_()
+                QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+                msg.exec()
                 msg.deleteLater()
                 QGuiApplication.restoreOverrideCursor()
 
@@ -432,45 +419,16 @@ class sgis_deleteFeature(object):
                     return
                 else:
                         QgsMessageLog.logMessage('DEBUG: Job deletion cancelled.', 'sGIS', level=Qgis.Info)
-            elif layerActive.name() == 'plans':
-                planNo = parcel["plan_no"]
-                msg = QMessageBox()
-                msg.setWindowTitle('DELETE Plan')
-                msg.setText('PlanNo: ' + planNo + ' has been selected. Continue?\n\nNOTE: This action CANNOT be undone!')
-                delete = msg.addButton('Delete Plan', QMessageBox.AcceptRole)
-                cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-                msg.setDefaultButton(delete)
-                QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-                msg.exec_()
-                msg.deleteLater()
-                QGuiApplication.restoreOverrideCursor()
-
-                if msg.clickedButton() is delete:
-                    QgsMessageLog.logMessage('Deleting plan...', 'sGIS', level=Qgis.Info)
-                    self.iface.actionToggleEditing().trigger()
-                    lyr = QgsProject.instance().mapLayersByName('plans')[0]
-                    self.iface.setActiveLayer(lyr)
-                    lyr.deleteFeature(parcel.id())
-                    self.iface.activeLayer().commitChanges()
-                    self.iface.actionIdentify().trigger()
-                    resetLegend()
-
-                elif msg.clickedButton() is cancel:
-                    QgsMessageLog.logMessage('DEBUG: Plan deletion cancelled.', 'sGIS', level=Qgis.Info)
-                    return
-                else:
-                    QgsMessageLog.logMessage('DEBUG: Plan deletion cancelled.', 'sGIS', level=Qgis.Info)
-
             elif layerActive.name() == 'supplementals':
-                suppNo = parcel["supp_no"]
+                suppNo = parcel["supp_number"]
                 msg = QMessageBox()
                 msg.setWindowTitle('DELETE Supplemental')
                 msg.setText('SuppNo: ' + suppNo + ' has been selected. Continue?\n\nNOTE: This action CANNOT be undone!')
                 delete = msg.addButton('Delete Supplemental', QMessageBox.AcceptRole)
                 cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
                 msg.setDefaultButton(delete)
-                QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-                msg.exec_()
+                QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+                msg.exec()
                 msg.deleteLater()
                 QGuiApplication.restoreOverrideCursor()
 
@@ -607,8 +565,10 @@ class sgis_bufferOwners(object):
                 QgsMessageLog.logMessage('No job feature selected.', 'sGIS', level=Qgis.Warning)
                 return
             job_feat = jobs_layer.selectedFeatures()[0]
-            jobNo = job_feat['job_no']
-            jobFolders(jobNo)
+            jobNo = job_feat['job_number']
+            path = jobFolders(jobNo, self.iface)
+            if path is None:
+                return
 
             buffer_distance_ft = float(self.buffer) / 3.408  # Convert to feet
             QgsMessageLog.logMessage(f'Buffer distance (ft): {buffer_distance_ft}', 'sGIS', level=Qgis.Info)
@@ -627,9 +587,9 @@ class sgis_bufferOwners(object):
                 return
 
             # Intersect buffer with parcels
-            parcels_layer = self.get_layer_by_name('Parcels')
+            parcels_layer = self.get_layer_by_name('parcels')
             if not parcels_layer:
-                QgsMessageLog.logMessage('Parcels layer not found.', 'sGIS', level=Qgis.Warning)
+                QgsMessageLog.logMessage('parcels layer not found.', 'sGIS', level=Qgis.Warning)
                 return
             intersect_layer = self.create_intersection_layer(buffer_layer, parcels_layer)
             if not intersect_layer:
@@ -656,7 +616,7 @@ class sgis_bufferOwners(object):
             self.clean_and_sort_final_layer(final_layer)
 
             # Export to Excel
-            self.export_to_excel(final_layer, jobNo, self.bufferDistance)
+            self.export_to_excel(final_layer, jobNo, self.bufferDistance, path)
 
             # Remove temporary layers
             self.cleanup_layers([
@@ -724,7 +684,7 @@ class sgis_bufferOwners(object):
         try:
             result = processing.run("qgis:intersection", {
                 'INPUT': buffer_layer,
-                'INPUT_FIELDS': ['job_no', 'map_bk_lot'],
+                'INPUT_FIELDS': ['job_number', 'map_bk_lot'],
                 'OUTPUT': 'memory:intersection',
                 'OVERLAY': parcels_layer
             }, feedback=fb)
@@ -798,13 +758,8 @@ class sgis_bufferOwners(object):
         layer.setAttributeTableConfig(config)
         layer.updateFields()
 
-    def export_to_excel(self, layer, jobNo, bufferDistance):
+    def export_to_excel(self, layer, jobNo, bufferDistance, path):
         """Export the final layer to Excel."""
-        year = datetime.datetime.today().strftime('%Y')
-        jobYear = '20' + jobNo[:2]
-        if jobYear != year:
-            year = jobYear
-        path = os.path.join(jobsPath, year, jobNo)
         jipath = os.path.join(path, "Job_Info")
         filePath = os.path.join(jipath, f'{jobNo}_OwnershipWithinBuffer_{bufferDistance}ft.xlsx')
         QgsMessageLog.logMessage(f'output: {filePath}', 'sGIS', level=Qgis.Info)

@@ -4,25 +4,106 @@ import os
 import sys
 import shutil
 import datetime
-from PyQt5.QtWidgets import QAction, QMessageBox, QDialog, QCheckBox
-from PyQt5.QtGui import QIcon, QFont, QGuiApplication
-from PyQt5.QtCore import Qt, QRectF, QVariant
+from time import perf_counter
+from contextlib import contextmanager, ExitStack
+from qgis.PyQt.QtWidgets import QAction, QMessageBox, QDialog, QCheckBox
+from qgis.PyQt.QtGui import QIcon, QFont, QGuiApplication
+from qgis.PyQt.QtCore import Qt, QRectF, QVariant
 from qgis.core import (
     QgsProject, QgsMessageLog, Qgis, QgsPrintLayout, QgsUnitTypes, QgsLayoutSize,
     QgsLayoutItemMap, QgsLayoutItemLabel, QgsLayoutItemScaleBar, QgsLayoutExporter,
     QgsExpression, QgsFeatureRequest, QgsVectorLayer, QgsField, QgsVectorFileWriter,
     QgsCoordinateTransform, QgsCoordinateReferenceSystem, QgsWkbTypes, QgsProcessingFeedback,
-    QgsProcessingContext, QgsProcessingFeatureSourceDefinition, QgsGeometry, QgsSymbol
+    QgsProcessingContext, QgsProcessingFeatureSourceDefinition, QgsGeometry, QgsSymbol, QgsVariantUtils,
+    QgsMapLayer, QgsMapLayerStyle, QgsRectangle, QgsLayerTreeGroup, QgsEditFormConfig,
+    QgsTextFormat
 )
 from qgis import processing
 from win32com import client
 from pypdf import PdfWriter
 
-from .sgis_config import jobsPath, reportsPath, estimatesPath
-from .sgis_utils import jobFolders, resetLegend
+from .sgis_config import reportsPath, estimatesPath
+from .sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
+from .sgis_folder_face import FolderFaceNeedsEditing, folder_face_contacts, folder_face_details
+from .sgis_job_folder_ui import get_jobs_root, jobFolders
+from .sgis_utils import get_output_job, resetLegend
 from .sgis_abutters import *
 from .sgis_relatedwork import *
-from .sgis_printMapTable import sgis_printMapTable
+from .sgis_printMapTable import ExcelPdfExporter, sgis_printMapTable
+from .sgis_output_progress import output_progress, set_output_stage
+
+
+@contextmanager
+def _output_step(stage):
+    set_output_stage(stage)
+    start = perf_counter()
+    completed = False
+    QgsMessageLog.logMessage('{} started'.format(stage), 'sGIS', level=Qgis.Info)
+    try:
+        yield
+        completed = True
+    finally:
+        QgsMessageLog.logMessage('{} took {:.2f} seconds{}'.format(
+            stage, perf_counter() - start, '' if completed else ' (interrupted)'),
+            'sGIS', level=Qgis.Info)
+
+
+def _load_map_print_style(layer, path):
+    categories = (QgsMapLayer.StyleCategory.Symbology
+                  | QgsMapLayer.StyleCategory.Labeling
+                  | QgsMapLayer.StyleCategory.Rendering)
+    message, loaded = layer.loadNamedStyle(path, categories=categories)
+    if not loaded:
+        message = 'Could not load print style for {}: {}'.format(layer.name(), message)
+        QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
+        raise RuntimeError(message)
+
+
+@contextmanager
+def _temporary_map_output(iface, layers):
+    canvas = iface.mapCanvas()
+    root = QgsProject.instance().layerTreeRoot()
+
+    def nodes(group):
+        for node in group.children():
+            yield node
+            if isinstance(node, QgsLayerTreeGroup):
+                yield from nodes(node)
+
+    def clear_filter(layer):
+        if not layer.setSubsetString(''):
+            message = 'Could not clear the filter for {}.'.format(layer.name())
+            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
+            iface.messageBar().pushCritical('Map Output Cleanup', message)
+            raise RuntimeError(message)
+        QgsMessageLog.logMessage('Map output cleanup: {} layer is unfiltered.'.format(layer.name()),
+                                 'sGIS', level=Qgis.Info)
+
+    with ExitStack() as cleanup:
+        with _output_step('Map output state snapshot'):
+            cleanup.callback(canvas.refresh)
+            cleanup.callback(iface.setActiveLayer, iface.activeLayer())
+            cleanup.callback(canvas.setExtent, QgsRectangle(canvas.extent()))
+            for node in nodes(root):
+                cleanup.callback(node.setItemVisibilityChecked, node.itemVisibilityChecked())
+            for layer in QgsProject.instance().mapLayers().values():
+                if layer.name() in ('jobs', 'parcels', 'abutters') and layer not in layers:
+                    cleanup.callback(layer.triggerRepaint)
+                    cleanup.callback(clear_filter, layer)
+            for layer in layers:
+                style = QgsMapLayerStyle()
+                style.readFromLayer(layer)
+                cleanup.callback(layer.triggerRepaint)
+                cleanup.callback(layer.selectByIds, list(layer.selectedFeatureIds()))
+                cleanup.callback(clear_filter, layer)
+                cleanup.callback(layer.setEditFormConfig, QgsEditFormConfig(layer.editFormConfig()))
+                cleanup.callback(style.writeToLayer, layer)
+        try:
+            yield cleanup
+        finally:
+            with _output_step('Map output state restoration and temporary layer removal'):
+                cleanup.close()
+
 
 class sgis_printFolderLabel(object):
     def __init__(self, iface):
@@ -43,165 +124,109 @@ class sgis_printFolderLabel(object):
         self.action.trigger()
         self.iface.removeToolBarIcon(self.action)
 
+    def edit_missing_details(self, feature, reason):
+        layers = [self.vl]
+        for name in ('contacts', 'job_contacts'):
+            matches = QgsProject.instance().mapLayersByName(name)
+            if len(matches) != 1 or not isinstance(matches[0], QgsVectorLayer) or not matches[0].isValid():
+                raise RuntimeError('Exactly one valid {} layer is required to edit the job.'.format(name))
+            layers.append(matches[0])
+        editing = [layer.name() for layer in QgsProject.instance().mapLayers().values()
+                   if isinstance(layer, QgsVectorLayer) and layer.isEditable()
+                   and (layer in layers or layer.providerType() == 'postgres')]
+        if editing:
+            raise RuntimeError('Save or discard edits and stop editing PostgreSQL layers before updating the job for this output: {}.'.format(', '.join(editing)))
+
+        QMessageBox.information(self.iface.mainWindow(), 'Folder Face Label',
+                                '{}\n\nThe job form will open. Complete the required details and save to continue.'.format(reason))
+        if not self.vl.startEditing():
+            raise RuntimeError('Could not start editing the jobs layer.')
+        accepted = self.iface.openFeatureForm(self.vl, feature, False, True)
+        if not accepted:
+            QgsMessageLog.logMessage('Folder face cancelled; any job and contact edits remain staged.', 'sGIS', level=Qgis.Info)
+            self.iface.messageBar().pushWarning('Folder Face Label',
+                                                'Output cancelled. Save or discard any staged job and contact edits in QGIS.')
+            return None
+
+        updated = self.vl.getFeature(feature.id())
+        if not updated.isValid():
+            raise RuntimeError('The edited job could not be found; no label was generated. Check staged edits.')
+        folder_face_details(updated)
+        for layer in (layers[1], layers[2], layers[0]):
+            if layer.isEditable() and not layer.commitChanges():
+                raise RuntimeError('Could not save {} edits: {}. No label was generated; earlier layer changes may already be saved. Check all edits before retrying.'.format(
+                    layer.name(), '; '.join(layer.commitErrors())))
+        updated = self.vl.getFeature(feature.id())
+        if not updated.isValid():
+            raise RuntimeError('The saved job could not be found; no label was generated.')
+        folder_face_details(updated)
+        return updated
+
+    @output_progress('Generating Folder Face Label')
     def run(self):
         import datetime
         year = datetime.datetime.today().strftime('%Y')
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
+        attribs = get_output_job(self.iface, self.run)
+        if attribs is None:
+            return
+        self.vl = self.iface.activeLayer()
 
         try:
-            attribs = self.iface.activeLayer().selectedFeatures()[0]
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
-                                 "Please ensure that you have a parcel selected\nand attempt to "
-                                 "generate the output again.\n\n"
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+            try:
+                folderName, primaryContact = folder_face_details(attribs)
+            except FolderFaceNeedsEditing as error:
+                attribs = self.edit_missing_details(attribs, str(error))
+                if attribs is None:
+                    return
+                folderName, primaryContact = folder_face_details(attribs)
+        except RuntimeError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
+            QMessageBox.warning(self.iface.mainWindow(), 'Folder Face Label', str(error))
             return
 
-        clientLast = attribs["folder_name"]
-        clientFirst = attribs["folder_name"]
-        clientName = attribs["client_name"]
-        folderName = attribs["folder_name"]
-        folderType = attribs["folder_type"]
-        primaryContact = attribs["primary_contact"]
-        jobNo = attribs["job_no"]
-        jobYear = '20' + jobNo[:2]
+        jobNo = attribs['job_number']
+        map_bk_lot = str(attribs['map_bk_lot'])
+        mbl = map_bk_lot.split('-')
+        if len(mbl) == 2:
+            map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
+        elif len(mbl) == 3:
+            map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip('0')
+        date_due = attribs['date_due']
+        if hasattr(date_due, 'toPyDate'):
+            date_due = date_due.toPyDate()
 
-        if jobYear == year:
-            year = year
-        else:
-            year = jobYear
-
-        addr = attribs["locus_addr"]
-        if str(addr) == 'NULL':
-            addr = ''
-        else:
-            addr = addr
-
-        town = attribs["town"]
-
-        try:
-
-            map_bk_lot = attribs["map_bk_lot"]
-            mbl = map_bk_lot.split('-')
-            mbLen = len(mbl)
-
-            if mbLen == 1:
-                map_bk_lot = map_bk_lot
-            elif mbLen == 2:
-                map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
-            elif mbLen == 3:
-                map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip('0')
-
-        except Exception as e:
-            map_bk_lot = 'N/A'
-
-        jobType = attribs["job_type"]
-        jobSubType = attribs['jobSubtype']
-        
-        if str(jobSubType) == 'NULL':
-            jobSubType = ''
-        else:
-            jobSubType = ' | ' + jobSubType
-        
-        date_due = attribs["date_due"]
-
-        jobFolders(jobNo)
- 
-        path = os.path.join(jobsPath, year, jobNo)  # need to programattically grab year
+        path = jobFolders(jobNo, self.iface)
+        if path is None:
+            return
         jipath = os.path.join(path, "Job_Info")
 
-        from openpyxl import load_workbook
-
-        fPath = os.path.dirname(os.path.abspath(__file__)) + '\\GIS_templates.xlsx'
-        wb = load_workbook(fPath)
-
-        for s in range(len(wb.sheetnames)):
-            if wb.sheetnames[s] == 'face':
-                break
-        wb.active = s
-
-        sheets = wb.sheetnames
-
-        for s in sheets:
-
-            if s != 'face':
-                sheet_name = wb[s]
-                wb.remove(sheet_name)
-        ws = wb.active
-
         try:
-            ws['A1'] = folderName
-            ws['A2'] = ''
-            ws['B1'] = folderType
-            if str(folderName) != str(clientName):
-                ws['A2'] = clientName
-                if str(clientName) != str(primaryContact):
-                    ws['A2'] = 'c/o: ' + primaryContact
-                    ws['A6'] = addr
-                    ws['A7'] = town.upper()
-                    ws['A10'] = map_bk_lot
-                    ws['A12'] = jobType + jobSubType
-                    ws['A15'] = jobNo
-                    if str(date_due) == '1900-01-01':
-                        ws['A20'] = ''
-                    else:
-                        ws['A20'] = date_due
-                else:
-                    ws['A3'] = ''
-                    ws['A6'] = addr
-                    ws['A7'] = town.upper()
-                    ws['A10'] = map_bk_lot
-                    ws['A12'] = jobType + jobSubType
-                    ws['A15'] = jobNo
-                    if str(date_due) == '1900-01-01':
-                        ws['A20'] = ''
-                    else:
-                        ws['A20'] = date_due
-                if str(clientName) != str(primaryContact):
-                    ws['A3'] = 'c/o: ' + primaryContact
-                else:
-                    ws['A3'] = ''
-            else:
-                if str(clientName) != str(primaryContact):
-                    ws['A2'] = 'c/o: ' + primaryContact
-                    ws['A6'] = addr
-                    ws['A7'] = town.upper()
-                    ws['A10'] = map_bk_lot
-                    ws['A12'] = jobType + jobSubType
-                    ws['A15'] = jobNo
-                    if str(date_due) == '1900-01-01':
-                        ws['A20'] = ''
-                    else:
-                        ws['A20'] = date_due
-                else:
-                    ws['A3'] = ''
-                    ws['A6'] = addr
-                    ws['A7'] = town.upper()
-                    ws['A10'] = map_bk_lot
-                    ws['A12'] = jobType + jobSubType
-                    ws['A15'] = jobNo
-                    if str(date_due) in ('NULL', '1900-01-01'):
-                        ws['A20'] = ''
-                    else:
-                        QgsMessageLog.logMessage('date_due: ' + str(date_due) + '...', 'sGIS', level=Qgis.Info)
-                        ws['A20'] = date_due
-                        
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "Required input missing: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+            wb, ws = load_output_template('folder_face.xlsx', 'face')
+        except ExcelTemplateError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'Folder Face Label', str(error))
             return
+
+        ws['A1'] = folderName
+        ws['A2'] = 'c/o: ' + primaryContact if folderName != primaryContact else ''
+        ws['A3'] = ''
+        ws['B1'] = attribs['folder_type']
+        ws['A6'] = attribs['locus_addr']
+        ws['A7'] = str(attribs['town']).upper()
+        ws['A10'] = map_bk_lot
+        ws['A12'] = '{} | {}'.format(attribs['job_type'], attribs['job_subtype'])
+        ws['A15'] = jobNo
+        ws['A20'] = date_due
 
         facefile = str(jipath) + "\\" + jobNo + "_FolderFaceLabel_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".xlsx"
         QgsMessageLog.logMessage('Saving file: ' + facefile + '...', 'sGIS', level=Qgis.Info)
-        wb.save(facefile)
+        try:
+            save_output_workbook(wb, facefile)
+        except ExcelTemplateError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'Folder Face Label', str(error))
+            return
         resetLegend()
 
 
@@ -217,137 +242,119 @@ class sgis_printYellowSheet(object):
         self.action.triggered.connect(self.run)
         self.action.trigger()
 
+    @output_progress('Generating YellowSheet')
     def run(self):
         import datetime
         year = datetime.datetime.today().strftime('%Y')
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-
-        try:
-            attribs = self.iface.activeLayer().selectedFeatures()[0]
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
-                                 "Please ensure that you have a parcel selected\nand attempt to "
-                                 "generate the output again.\n\n"
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+        attribs = get_output_job(self.iface, self.run)
+        if attribs is None:
             return
+        self.vl = self.iface.activeLayer()
 
-        date_requested = attribs["date_requested"]
-        date_due = attribs["date_due"]
-        jobNo = attribs["job_no"]
-        revNo = attribs["rev_no"]
-        folder_name = attribs["folder_name"]
-        mail_addr = attribs["contact_addr"]
-        locus_addr = attribs["locus_addr"]
-        phone_mobile = attribs["phone_mobile"]
-        phone_home = attribs["phone_home"]
-        phone_work = attribs["phone_work"]
-        extension = attribs["extension"]
-        email_primary = attribs["email_primary"]
-        email_secondary = attribs["email_secondary"]
-        lowtide = attribs["lowtide"]
-        zoning_district = attribs["zdistrict"]
-        jobYear = '20' + jobNo[:2]
+        def excel_value(feature, name):
+            value = feature[name]
+            if QgsVariantUtils.isNull(value):
+                return ''
+            if hasattr(value, 'toPyDate'):
+                return value.toPyDate()
+            if hasattr(value, 'toPyDateTime'):
+                return value.toPyDateTime()
+            return value
 
-        if jobYear == year:
-            year = year
-        else:
-            year = jobYear
-
-        if lowtide == 't':
-            lowtide = 'YES'
-        else:
-            lowtide = ''
-
-        lowtide_hrs = attribs["lowtide_hrs"]
-
-        if lowtide == 'YES':
-            pass
-        else:
-            lowtide_hrs = ''
-
-        town = attribs["town"]
         try:
-            map_bk_lot = attribs["map_bk_lot"]
+            folder_contact, primary_contact, primary_link = folder_face_contacts(attribs)
+            job_fields = ('rev_no', 'lowtide', 'lowtide_hrs', 'zdistrict',
+                          'date_recorded', 'recorded_by', 'planbook_page', 'job_desc')
+            contact_fields = ('contact_addr', 'phone', 'phone_mobile', 'phone_home', 'phone_work',
+                              'extension', 'email', 'email_secondary', 'contact_role')
+            missing_fields = []
+            for label, feature, fields in (('jobs', attribs, job_fields), ('contacts', primary_contact, contact_fields),
+                                           ('job_contacts', primary_link, ('contact_role',))):
+                missing_fields.extend('{}.{}'.format(label, name) for name in fields
+                                      if feature.fields().lookupField(name) < 0)
+            if missing_fields:
+                raise RuntimeError('Missing YellowSheet fields: {}. Review sql\\add_job_yellowsheet_fields.sql and reload the layer fields.'.format(
+                    ', '.join(missing_fields)))
+            date_due = excel_value(attribs, 'date_due')
+            jobNo = str(attribs['job_number'])
+            revNo = excel_value(attribs, 'rev_no')
+            folderName = str(folder_contact['contact_name']).strip()
+            clientName = str(primary_contact['contact_name']).strip()
+            folderType = str(attribs['folder_type'])
+            clientRole = excel_value(primary_link, 'contact_role') or excel_value(primary_contact, 'contact_role')
+            mail_addr = excel_value(primary_contact, 'contact_addr')
+            locus_addr = excel_value(attribs, 'locus_addr')
+            phone_mobile = excel_value(primary_contact, 'phone_mobile') or excel_value(primary_contact, 'phone')
+            phone_home = excel_value(primary_contact, 'phone_home')
+            phone_work = excel_value(primary_contact, 'phone_work')
+            extension = excel_value(primary_contact, 'extension')
+            email_primary = excel_value(primary_contact, 'email')
+            email_secondary = excel_value(primary_contact, 'email_secondary')
+            tide_value = str(excel_value(attribs, 'lowtide')).strip().lower()
+            if tide_value not in ('', 't', 'true', '1', 'yes', 'y', 'f', 'false', '0', 'no', 'n'):
+                raise RuntimeError('Enter a valid yes/no value for lowtide before generating the YellowSheet.')
+            lowtide = 'YES' if tide_value in ('t', 'true', '1', 'yes', 'y') else ''
+            lowtide_hrs = excel_value(attribs, 'lowtide_hrs') if lowtide else ''
+            zoning_district = excel_value(attribs, 'zdistrict')
+            town = excel_value(attribs, 'town')
+            map_bk_lot = str(attribs['map_bk_lot'])
             mbl = map_bk_lot.split('-')
-            mbLen = len(mbl)
-
-            if mbLen == 1:
-                map_bk_lot = map_bk_lot
-            elif mbLen == 2:
+            if len(mbl) == 2:
                 map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
-            elif mbLen == 3:
+            elif len(mbl) == 3:
                 map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip('0')
-
-        except Exception as e:
-            map_bk_lot = 'N/A'
-
-        jobType = attribs["job_type"]
-        jobSubType = attribs["jobSubtype"]
-
-        if str(jobSubType) == 'NULL':
-            jobSubType = ''
-        else:
-            jobSubType = jobSubType
-
-        folderName = attribs["folder_name"]
-        clientName = attribs["client_name"]
-        folderType = attribs["folder_type"]
-        clientRole = attribs["client_role"]
-        primaryContact = attribs["primary_contact"]
+            jobType = excel_value(attribs, 'job_type')
+            jobSubType = excel_value(attribs, 'job_subtype')
+            date_recorded = excel_value(attribs, 'date_recorded')
+            if str(date_recorded) == '1900-01-01':
+                date_recorded = ''
+            recorded_by = excel_value(attribs, 'recorded_by')
+            planbook_page = excel_value(attribs, 'planbook_page')
+            job_desc = excel_value(attribs, 'job_desc')
+        except RuntimeError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
+            QMessageBox.warning(self.iface.mainWindow(), 'YellowSheet', str(error))
+            return
 
         rate_rs = ''
         rate_cad = ''
         rate_fw = ''
         rate_misc = ''
 
-        date_recorded = attribs["date_recorded"]
-        recorded_by = attribs["recorded_by"]
-        planbook_page = attribs["planbook_page"]
-
-        job_desc = attribs["job_desc"]
-
-        path = os.path.join(jobsPath, year, jobNo)
+        path = jobFolders(jobNo, self.iface)
+        if path is None:
+            return
         jipath = os.path.join(path, "Job_Info")
 
-        if not os.path.exists(path):
-            os.makedirs(path)
-
-        if not os.path.exists(jipath):
-            os.makedirs(jipath)
-
         from openpyxl import load_workbook
+        from openpyxl.utils.exceptions import InvalidFileException
+        from zipfile import BadZipFile
 
-        fPath = os.path.dirname(os.path.abspath(__file__)) + '\\GIS_templates.xlsx'
-        wb = load_workbook(fPath)
-
-        sheets = wb.sheetnames
-        for s in sheets:
-
-            if s != 'yellow':
-                sheet_name = wb[s]
-                wb.remove_sheet(sheet_name)
-
-        for s in range(len(wb.sheetnames)):
-            if wb.sheetnames[s] == 'yellow':
-                break
-
-        wb.active = s
+        fPath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'GIS_templates.xlsx')
+        try:
+            wb = load_workbook(fPath)
+            if 'yellow' not in wb.sheetnames:
+                wb.close()
+                raise RuntimeError('The Excel template is missing the yellow worksheet.')
+            for name in wb.sheetnames:
+                if name != 'yellow':
+                    wb.remove(wb[name])
+            wb.active = 0
+        except (OSError, InvalidFileException, BadZipFile, RuntimeError) as error:
+            message = 'Cannot load YellowSheet template: {}'.format(error)
+            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'YellowSheet', message)
+            return
 
         try:
             ws2 = wb.active
-            ws2['B1'] = date_requested
+            ws2['A1'] = 'Date Due: '
+            ws2['B1'] = date_due
+            ws2['A2'] = ''
+            ws2['B2'] = ''
             ws2['I1'] = jobNo
             ws2['I2'] = revNo
 
-            if str(clientName) == str(folderName):
-                pass
-            else:
-                from openpyxl.styles import PatternFill
-            
             ws2['B4'] = folderName + ' (' + folderType + ')'
             ws2['B5'] = clientName
             ws2['B6'] = locus_addr
@@ -366,65 +373,34 @@ class sgis_printYellowSheet(object):
             ws2['C16'] = rate_fw
             ws2['C19'] = rate_misc
 
-            if str(email_secondary) == 'NULL':
-                ws2['F10'] = ''
-            else:
-                ws2['F10'] = email_secondary
-            if str(email_primary) == 'NULL':
-                ws2['F9'] = ''
-            else:
-                ws2['F9'] = email_primary
-            if str(phone_work) == 'NULL':
-                ws2['F7'] = ''
-            else:
-                ws2['F7'] = str(phone_work) + ' ' + str(extension)
-            if str(phone_home) == 'NULL':
-                ws2['F8'] = ''
-            else:
-                ws2['F8'] = phone_home
-            if str(date_recorded) == '1900-01-01':
-                ws2['B32'] = ''
-            else:
-                ws2['B32'] = date_recorded
-            if str(recorded_by) == 'NULL':
-                ws2['B33'] = ''
-            else:
-                ws2['B33'] = recorded_by
-            if str(planbook_page) == 'NULL':
-                ws2['B34'] = ''
-            else:
-                ws2['B34'] = planbook_page
-            if str(zoning_district) == 'NULL':
-                ws2['B36'] = ''
-            else:
-                ws2['B36'] = zoning_district
+            ws2['F10'] = email_secondary
+            ws2['F9'] = email_primary
+            ws2['F7'] = '{} {}'.format(phone_work, extension).strip() if phone_work else ''
+            ws2['F8'] = phone_home
+            ws2['B32'] = date_recorded
+            ws2['B33'] = recorded_by
+            ws2['B34'] = planbook_page
+            ws2['B36'] = zoning_district
+            ws2['A39'] = job_desc
 
-            if str(date_due) == '1900-01-01':
-                ws2['B2'] = ''
-            else:
-                if str(date_due) == 'NULL':
-                    ws2['B2'] = ''
-                else:
-                    ws2['B2'] = date_due
-
-            if str(job_desc) == 'NULL':
-                ws2['B40'] = ''
-            else:
-                ws2['A39'] = job_desc
-
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "REQUIRED FIELDS ARE EMPTY - check job and try again.\n\nDetails: " + str(
-                                     exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+        except (TypeError, ValueError) as error:
+            wb.close()
+            message = 'Cannot fill YellowSheet cells: {}'.format(error)
+            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'YellowSheet', message)
             return
 
         yellowfile = str(jipath) + "\\" + jobNo + "_YellowSheet_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".xlsx"
         QgsMessageLog.logMessage('Saving file: ' + yellowfile + '...', 'sGIS', level=Qgis.Info)
-        wb.save(yellowfile)
+        try:
+            save_output_workbook(wb, yellowfile)
+        except ExcelTemplateError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'YellowSheet', str(error))
+            return
+        finally:
+            wb.close()
         resetLegend()
 
        
@@ -444,129 +420,98 @@ class sgis_printContacts(object):
         self.identContacts()
         #resetLegend()
 
+    @output_progress('Generating Contacts')
     def identContacts(self):
-
-
-        aNo = 0
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-
-        try:
-            attribs = self.iface.activeLayer().selectedFeatures()[0]
-
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
-                                 "Please ensure that you have a parcel selected\nand attempt to "
-                                 "generate the output again.\n\n"
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+        attribs = get_output_job(self.iface, self.identContacts)
+        if attribs is None:
             return
-        import datetime
-        year = datetime.datetime.today().strftime('%Y')
-        jobNo = attribs["job_no"]
-        jobYear = '20' + jobNo[:2]
+        path = jobFolders(attribs['job_number'], self.iface)
+        if path is None:
+            return
+        filename = '{}_Contacts_{}.xlsx'.format(
+            attribs['job_number'], datetime.datetime.today().strftime('%Y.%m.%d'))
+        try:
+            self.generate_workbook(attribs, os.path.join(path, 'Job_Info', filename))
+        except (RuntimeError, ExcelTemplateError, OSError) as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.iface.mainWindow(), 'Contacts', str(error))
 
-        if jobYear == year:
-            year = year
-        else:
-            year = jobYear
+    def generate_workbook(self, job, path):
+        def layer_with_fields(name, fields):
+            matches = QgsProject.instance().mapLayersByName(name)
+            if len(matches) != 1 or not isinstance(matches[0], QgsVectorLayer) or not matches[0].isValid():
+                raise RuntimeError('Exactly one valid {} layer is required for Contacts output.'.format(name))
+            layer = matches[0]
+            if layer.subsetString():
+                raise RuntimeError('Clear the {} layer filter before generating Contacts output.'.format(name))
+            missing = [field for field in fields if layer.fields().lookupField(field) < 0]
+            if missing:
+                raise RuntimeError('The {} layer is missing fields: {}.'.format(name, ', '.join(missing)))
+            return layer
 
-        jobID = attribs["sid"]
+        def text(feature, field):
+            value = feature[field]
+            return '' if QgsVariantUtils.isNull(value) else str(value).strip()
 
-        path = os.path.join(jobsPath, year, jobNo)
-        jipath = os.path.join(path, "Job_Info")
-        QgsMessageLog.logMessage('Checking output folder: ' + path + '...', 'sGIS', level=Qgis.Info)
-        if not os.path.exists(path):
-            os.makedirs(path)
-        QgsMessageLog.logMessage('Checking output folder: ' + jipath + '...', 'sGIS', level=Qgis.Info)
-        if not os.path.exists(jipath):
-            os.makedirs(jipath)
+        set_output_stage('Contacts: reading linked job contacts')
+        contacts = layer_with_fields('contacts', (
+            'contact_id', 'contact_name', 'contact_role', 'contact_addr', 'phone',
+            'phone_mobile', 'phone_work', 'extension', 'phone_home', 'email', 'email_secondary'))
+        links = layer_with_fields('job_contacts', ('job_id', 'contact_id', 'contact_role'))
+        expression = '"job_id" = {}'.format(QgsExpression.quotedValue(job['job_id']))
+        job_links = list(links.getFeatures(QgsFeatureRequest().setFilterExpression(expression)))
+        contact_ids = {link['contact_id'] for link in job_links}
+        contacts_by_id = {}
+        if contact_ids:
+            expression = '"contact_id" IN ({})'.format(', '.join(
+                QgsExpression.quotedValue(contact_id) for contact_id in contact_ids))
+            contacts_by_id = {contact['contact_id']: contact for contact in contacts.getFeatures(
+                QgsFeatureRequest().setFilterExpression(expression))}
+        missing_ids = contact_ids.difference(contacts_by_id)
+        if missing_ids:
+            raise RuntimeError('Linked contacts could not be found: {}.'.format(
+                ', '.join(sorted(str(contact_id) for contact_id in missing_ids))))
 
         from openpyxl import load_workbook
 
-        fPath = os.path.dirname(os.path.abspath(__file__)) + '\\GIS_templates.xlsx'
-        wb = load_workbook(fPath)
-
-        # grab the correct worksheet
-        for s in range(len(wb.sheetnames)):
-            if wb.sheetnames[s] == 'contacts':
-                break
-        wb.active = s
-        sheets = wb.sheetnames
-        ws = wb.active
-
-        for s in sheets:
-            if s != 'contacts':
-                sheet_name = wb.get_sheet_by_name(s)
-                wb.remove_sheet(sheet_name)
-
-        layer3 = QgsProject.instance().mapLayersByName('contacts')[0]
-        exp = QgsExpression(u'"jobs_id" = \'%s\'' % (jobID))
-        request = QgsFeatureRequest(exp)
-        request.setSubsetOfAttributes(['jobs_id'], layer3.fields())
-        request.setFlags(QgsFeatureRequest.NoGeometry)
-
-        startCell = 3
-
-        for f in layer3.getFeatures(request):
-
-            try:
-                aNo += 1
-                ws['B2'] = str(jobNo) + ' Contacts:'               
-
-                c1 = 'B' + str(startCell)
-                c2 = 'B' + str(startCell + 2)
-                c3 = 'C' + str(startCell + 3)
-                c4 = 'C' + str(startCell + 4)
-                c5 = 'C' + str(startCell + 2)
-                c6 = 'E' + str(startCell + 3)
-                c7 = 'E' + str(startCell + 4)
-                c8 = 'G' + str(startCell + 3)
-                c9 = 'G' + str(startCell + 4)
-                c10 = 'I' + str(startCell + 3)
-
-                ws[c1] = str(f["contact_type"])
-                ws[c2] = str(f["contact_name"]) #A5
-                ws[c3] = str(f["primary_contact"])
-                ws[c4] = str(f["secondary_contact"])
-                ws[c5] = str(f["contact_addr"])
-                ws[c6] = str(f["phone_mobile"])
-                ws[c7] = str(f["email_primary"])
-                ws[c8] = str(f["phone_work"]) + ' ' + str(f["extension"])
-                ws[c9] = str(f["email_secondary"])
-                ws[c10] = str(f["phone_home"])
-
-                startCell += 5
-
-            except Exception as e:
-                exc_type, exc_obj, exc_tb = sys.exc_info()
-                fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-                QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                     "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                         exc_tb.tb_lineno) + ' ' + str(e))
-                return
-
-        if aNo == 1:
-            delRow = startCell
-            ws.delete_rows(delRow, 100)
-        else:
-            delRow = startCell
-            ws.delete_rows(delRow, 100)
-        QgsMessageLog.logMessage(str(aNo) + ' contacts found.', 'sGIS', level=Qgis.Info)
-        
-        # Save the file
-        cfile = str(jipath) + "\\" + jobNo + "_Contacts_" + datetime.datetime.today().strftime(
-            '%Y.%m.%d') + ".xlsx"
-        pfile = str(jipath) + "\\" + jobNo + "_Contacts_" + datetime.datetime.today().strftime(
-            '%Y.%m.%d') + ".pdf"
-        QgsMessageLog.logMessage('Saving file: ' + cfile + '...', 'sGIS', level=Qgis.Info)
-        
-                
-        #save XLSX
-        wb.save(cfile)
+        set_output_stage('Contacts: filling workbook')
+        template = os.path.join(os.path.dirname(__file__), 'GIS_templates.xlsx')
+        with open(template, 'rb') as source:
+            wb = load_workbook(source)
+        try:
+            if 'contacts' not in wb.sheetnames:
+                raise RuntimeError('The Excel template is missing the contacts worksheet.')
+            for name in list(wb.sheetnames):
+                if name != 'contacts':
+                    wb.remove(wb[name])
+            wb.active = 0
+            ws = wb['contacts']
+            ws['B2'] = '{} Contacts:'.format(job['job_number'])
+            start_cell = 3
+            for link in job_links:
+                contact = contacts_by_id[link['contact_id']]
+                ws['B{}'.format(start_cell)] = text(link, 'contact_role') or text(contact, 'contact_role')
+                ws['B{}'.format(start_cell + 2)] = text(contact, 'contact_name')
+                ws['C{}'.format(start_cell + 2)] = text(contact, 'contact_addr')
+                ws['B{}'.format(start_cell + 3)] = 'Contact:'
+                ws['C{}'.format(start_cell + 3)] = text(contact, 'contact_name')
+                ws['B{}'.format(start_cell + 4)] = 'Phone:'
+                ws['C{}'.format(start_cell + 4)] = text(contact, 'phone')
+                ws['E{}'.format(start_cell + 3)] = text(contact, 'phone_mobile')
+                ws['E{}'.format(start_cell + 4)] = text(contact, 'email')
+                ws['G{}'.format(start_cell + 3)] = ' '.join(filter(None, (
+                    text(contact, 'phone_work'), text(contact, 'extension'))))
+                ws['G{}'.format(start_cell + 4)] = text(contact, 'email_secondary')
+                ws['I{}'.format(start_cell + 3)] = text(contact, 'phone_home')
+                start_cell += 5
+            ws.delete_rows(start_cell, max(0, ws.max_row - start_cell + 1))
+            QgsMessageLog.logMessage('{} contacts found.'.format(len(job_links)), 'sGIS', level=Qgis.Info)
+            set_output_stage('Saving Contacts workbook')
+            QgsMessageLog.logMessage('Saving file: {}...'.format(path), 'sGIS', level=Qgis.Info)
+            save_output_workbook(wb, path)
+        finally:
+            wb.close()
+        return path
 
 
 class sgis_printEstimates(object):
@@ -580,6 +525,7 @@ class sgis_printEstimates(object):
         self.action.triggered.connect(self.run)
         self.action.trigger()
 
+    @output_progress('Generating Estimates')
     def run(self):
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.iface.setActiveLayer(self.vl)
@@ -609,7 +555,7 @@ class sgis_printEstimates(object):
         r.formula = ['$I1="A"']
         ws.conditional_formatting.add("A1:I9999", r)
 
-        ws['A1'] = 'job_no'
+        ws['A1'] = 'job_number'
         ws['B1'] = 'rev_no'
         ws['C1'] = 'job_type'
         ws['D1'] = 'client_name'
@@ -624,10 +570,10 @@ class sgis_printEstimates(object):
             cell.font = hdrfont
 
         def get_jobNo(j):
-            return j['job_no']
+            return j['job_number']
 
         def makeRow(active, j, ws):
-            job_no = str(j["job_no"])
+            job_number = str(j["job_number"])
             rev_no = str(j["rev_no"])
             job_type = str(j["job_type"])
             client_name = str(j["client_name"])
@@ -635,7 +581,7 @@ class sgis_printEstimates(object):
             locus_addr = str(j["locus_addr"])
             folder_name = str(j["folder_name"])
             date_requested = str(j["date_requested"])
-            row = job_no + "|" + rev_no + "|" + job_type + "|" + client_name \
+            row = job_number + "|" + rev_no + "|" + job_type + "|" + client_name \
                   + "|" + town + "|" + locus_addr + "|" + folder_name + "|" + date_requested + "|" + active
             return row
 
@@ -715,7 +661,12 @@ class sgis_printMapView(object):
         self.action.triggered.connect(self.run)
         self.action.trigger()
 
+    @output_progress('Generating MapView')
     def run(self):
+        with _output_step('MapView total (including prompts)'):
+            self._run()
+
+    def _run(self):
         import datetime
 
         jstd = os.path.dirname(os.path.realpath(__file__)) + '/qml/jobs_std.qml'
@@ -724,24 +675,15 @@ class sgis_printMapView(object):
         aprn =  os.path.dirname(os.path.realpath(__file__)) + '/qml/abutters_print.qml'
 
         year = datetime.datetime.today().strftime('%Y')
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-
-        try:
-            attribs = self.iface.activeLayer().selectedFeatures()[0]
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
-                                 "Please ensure that you have a parcel selected\nand attempt to "
-                                 "generate the output again.\n\n"
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+        with _output_step('MapView job selection (including prompts)'):
+            attribs = get_output_job(self.iface, self.run)
+        if attribs is None:
             return
+        self.vl = self.iface.activeLayer()
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobType = attribs["job_type"]
-        jobSubType = attribs["jobSubtype"]
+        jobSubType = attribs["job_subtype"]
         county = attribs["county"]
         jobYear = '20' + jobNo[:2]
 
@@ -752,71 +694,57 @@ class sgis_printMapView(object):
         else:
             year = jobYear
 
-        folder_name = attribs["folder_name"]
+        try:
+            with _output_step('MapView contact lookup and validation'):
+                folder_name, _ = folder_face_details(attribs)
+        except RuntimeError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
+            QMessageBox.warning(self.iface.mainWindow(), 'MapView', str(error))
+            return
 
-        path = os.path.join(jobsPath, year, jobNo)
+        with _output_step('MapView output folder preparation (including prompts)'):
+            path = jobFolders(jobNo, self.iface)
+        if path is None:
+            return
         jipath = os.path.join(path, "Job_Info")
-
-        QgsMessageLog.logMessage('Checking output folder: ' + path + '...', 'sGIS', level=Qgis.Info)
-        if not os.path.exists(path):
-            os.makedirs(path)
-        QgsMessageLog.logMessage('Checking output folder: ' + jipath + '...', 'sGIS', level=Qgis.Info)
-        if not os.path.exists(jipath):
-            os.makedirs(jipath)
 
         cfile = str(jipath) + "\\" + jobNo + "_MapView_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".pdf"
      
-        # enable abutters print style | filter: reffererj = job_no
-        self.vl = QgsProject.instance().mapLayersByName('abutters')[0]
-        self.vl.loadNamedStyle(aprn)
-        self.vl.setSubsetString('"referrerj"=\'%s\'' % jobNo)
+        contacts_file = os.path.join(jipath, '{}_Contacts_{}.xlsx'.format(
+            jobNo, datetime.datetime.today().strftime('%Y.%m.%d')))
+        with _output_step('MapView contacts workbook check and generation'):
+            if not os.path.isfile(contacts_file):
+                QgsMessageLog.logMessage('No Contacts workbook - will generate...', 'sGIS', level=Qgis.Info)
+                try:
+                    sgis_printContacts(self.iface).generate_workbook(attribs, contacts_file)
+                except (RuntimeError, ExcelTemplateError, OSError) as error:
+                    QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+                    QMessageBox.critical(self.iface.mainWindow(), 'MapView Contacts', str(error))
+                    return
+                if not os.path.isfile(contacts_file):
+                    raise RuntimeError('Contacts workbook was not created: {}'.format(contacts_file))
 
-        # enable jobs print style | filter: job_no = job_no
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.vl.selectAll()
-        self.clone_layer = processing.run("native:saveselectedfeatures", {'INPUT': self.vl, 'OUTPUT': 'memory:'})['OUTPUT']
-        self.vl.removeSelection()
-        QgsProject.instance().addMapLayer(self.clone_layer)
-
-        self.ol = QgsProject.instance().mapLayersByName('output')[0]
-
-        self.vl.loadNamedStyle(jprn)
-        self.vl.setSubsetString('"job_no"=\'%s\'' % jobNo)
-        currentScale = self.iface.mapCanvas().scale()
-
-        # generate output
-        self.make_pdf(cfile, jobNo, folder_name, jobType, county, cfile)
-
-        # enable abutters standard style | filter: n/a
-        self.vl = QgsProject.instance().mapLayersByName('abutters')[0]
-        self.vl.loadNamedStyle(astd)
-        self.vl.setSubsetString('')
-
-        # enable jobs standard style | filter: n/a
-        # QgsMessageLog.logMessage('qmlPath: ' + str(qmlPath) + '...', 'sGIS', level=Qgis.Info)
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.vl.loadNamedStyle(jstd)
-        self.vl.setSubsetString('"supp_type"=\'%s\'' % 'X')
-
-        # disable all type-specific layers:
-        self.toggleLayer('HAT_2015', 0)
-        self.toggleLayer('75ft_SB_HAT_2015', 0)
-        # self.toggleLayer('S_Fld_Haz_Ar', 0)
-        # self.toggleLayer('S_Fld_Haz_Ar VE', 0)
-
-        layer = QgsProject.instance().mapLayersByName('output')[0]
-        QgsProject.instance().removeMapLayer(layer.id())
-        self.iface.messageBar().clearWidgets()
-        resetLegend()
-        
-        self.iface.setActiveLayer(self.vl)
-        self.vl.selectByIds(ids)
-        self.iface.mapCanvas().zoomScale(currentScale)
-        self.vl.triggerRepaint()
-        self.reset()
-        resetLegend()
+        project = QgsProject.instance()
+        jobs = self.vl
+        abutters = project.mapLayersByName('abutters')[0]
+        with _temporary_map_output(self.iface, (jobs, abutters)) as cleanup:
+            with _output_step('MapView abutters print style and filter'):
+                _load_map_print_style(abutters, aprn)
+                abutters.setSubsetString('"referrerj"=\'%s\'' % jobNo)
+            with _output_step('MapView jobs memory copy'):
+                jobs.selectAll()
+                self.clone_layer = processing.run('native:saveselectedfeatures', {
+                    'INPUT': jobs, 'OUTPUT': 'memory:'})['OUTPUT']
+                jobs.removeSelection()
+            with _output_step('MapView temporary layer registration'):
+                project.addMapLayer(self.clone_layer)
+                cleanup.callback(project.removeMapLayer, self.clone_layer.id())
+                self.ol = self.clone_layer
+            with _output_step('MapView jobs print style and filter'):
+                _load_map_print_style(jobs, jprn)
+                jobs.setSubsetString('"job_number"=\'%s\'' % jobNo)
+            self.make_pdf(cfile, jobNo, folder_name, jobType, county, cfile)
 
     def spin(self, seconds):
         import time
@@ -852,38 +780,39 @@ class sgis_printMapView(object):
         else:
             jt = jt
 
-        if jt == 'SDP':
-            self.toggleLayer('HAT_2015', 1)
-            self.toggleLayer('75ft_SB_HAT_2015', 1)
-            self.toggleLayer('S_FIRM_PAN', 1)
-
-        elif jt == 'MIS':
-            self.toggleLayer('S_Fld_Haz_Ar', 1)
-            self.toggleLayer('S_Fld_Haz_Ar VE', 1)
-            self.toggleLayer('S_FIRM_PAN', 1)
-
-        else:
-            pass
+        with _output_step('MapView job-specific layer visibility'):
+            if jt == 'SDP':
+                self.toggleLayer('HAT_2015', 1)
+                self.toggleLayer('75ft_SB_HAT_2015', 1)
+                self.toggleLayer('S_FIRM_PAN', 1)
+            elif jt == 'MIS':
+                self.toggleLayer('S_Fld_Haz_Ar', 1)
+                self.toggleLayer('S_Fld_Haz_Ar VE', 1)
+                self.toggleLayer('S_FIRM_PAN', 1)
 
         title = str(jn) + ' (' + str(jobType) + ')' + ' | ' + str(fn)
 
         project = QgsProject.instance()
-        l = QgsPrintLayout(project)
-        l.initializeDefaults()
-        l.setUnits(QgsUnitTypes.LayoutMillimeters)
-        page = l.pageCollection().pages()[0]
+        with _output_step('MapView layout initialization'):
+            l = QgsPrintLayout(project)
+            l.initializeDefaults()
+            l.setUnits(QgsUnitTypes.LayoutMillimeters)
+            page = l.pageCollection().pages()[0]
 
         msg = QMessageBox()
         msg.setWindowTitle('Select Orientation')
         msg.setText('Select the desired orientation for the mapView:')
-        portrait = msg.addButton('Portrait', QMessageBox.AcceptRole)
-        landscape = msg.addButton('Landscape', QMessageBox.AcceptRole)
-        cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
+        portrait = msg.addButton('Portrait', QMessageBox.ButtonRole.AcceptRole)
+        landscape = msg.addButton('Landscape', QMessageBox.ButtonRole.AcceptRole)
+        cancel = msg.addButton('Cancel', QMessageBox.ButtonRole.RejectRole)
         msg.setDefaultButton(portrait)
-        QGuiApplication.setOverrideCursor(Qt.ArrowCursor)
-        msg.exec_()
-        msg.deleteLater()
-        QGuiApplication.restoreOverrideCursor()
+        with _output_step('MapView orientation prompt (user wait)'):
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+            try:
+                msg.exec()
+            finally:
+                QGuiApplication.restoreOverrideCursor()
+                msg.deleteLater()
 
         if msg.clickedButton() is portrait:
             paperSize = self.setPaperSizePortrait()
@@ -909,55 +838,60 @@ class sgis_printMapView(object):
         x, y = lm, tm
         w, h = paperSize[0] - 2 * lm, paperSize[1] - bm
 
-        theMap = QgsLayoutItemMap(l)
-        theMap.updateBoundingRect()
-        theMap.setRect(QRectF(x, y, w, h))
-        theMap.setPos(x, y)
-        theMap.setFrameEnabled(True)
-        # theMap.setScale(4000)
-        
-        theMap.setLayers(project.mapThemeCollection().masterVisibleLayers())  # remember ANNOTATION!
-        theMap.setExtent(self.iface.mapCanvas().extent())
-        theMap.attemptSetSceneRect(QRectF(x, y, w, h))
-        l.addItem(theMap)
+        with _output_step('MapView layout map setup'):
+            theMap = QgsLayoutItemMap(l)
+            theMap.updateBoundingRect()
+            theMap.setRect(QRectF(x, y, w, h))
+            theMap.setPos(x, y)
+            theMap.setFrameEnabled(True)
+            theMap.setLayers(project.mapThemeCollection().masterVisibleLayers())  # remember ANNOTATION!
+            theMap.setExtent(self.iface.mapCanvas().extent())
+            theMap.attemptSetSceneRect(QRectF(x, y, w, h))
+            l.addItem(theMap)
 
-        titleFont = QFont("Arial", 20)
-        titleFont.setBold(True)
+        with _output_step('MapView title and scale bar setup'):
+            titleFont = QFont("Arial", 20)
+            titleFont.setBold(True)
+            titleFormat = QgsTextFormat()
+            titleFormat.setFont(titleFont)
+            titleFormat.setSize(20)
+            titleFormat.setSizeUnit(Qgis.RenderUnit.Points)
 
-        titleLabel = QgsLayoutItemLabel(l)
-        titleLabel.setText(title)
-        titleLabel.setPos(lm, 10)
-        titleLabel.setFont(titleFont)
-        titleLabel.adjustSizeToText()
-        l.addItem(titleLabel)
+            titleLabel = QgsLayoutItemLabel(l)
+            titleLabel.setText(title)
+            titleLabel.setPos(lm, 10)
+            titleLabel.setTextFormat(titleFormat)
+            titleLabel.adjustSizeToText()
+            l.addItem(titleLabel)
 
-        scaleBar = QgsLayoutItemScaleBar(l)
-        scaleBar.setLinkedMap(theMap)
-        scaleBar.applyDefaultSettings()
-        scaleBar.applyDefaultSize(QgsUnitTypes.DistanceFeet)
+            scaleBar = QgsLayoutItemScaleBar(l)
+            scaleBar.setLinkedMap(theMap)
+            scaleBar.applyDefaultSettings()
+            scaleBar.applyDefaultSize(QgsUnitTypes.DistanceFeet)
 
-        scaleBar.setNumberOfSegmentsLeft(0)
-        scaleBar.setNumberOfSegments(5)
-        scaleBar.update()
-        scaleBar.setPos(lm, tm + (paperSize[1] - bm) + 10)
+            scaleBar.setNumberOfSegmentsLeft(0)
+            scaleBar.setNumberOfSegments(5)
+            scaleBar.update()
+            scaleBar.setPos(lm, tm + (paperSize[1] - bm) + 10)
 
-        l.addItem(scaleBar)
+            l.addItem(scaleBar)
 
-        exporter = QgsLayoutExporter(l)
-        pdf_settings = exporter.PdfExportSettings()  # dpi?
-        exporter.exportToPdf(cf, pdf_settings)
-        
+        with _output_step('MapView map PDF rendering'):
+            exporter = QgsLayoutExporter(l)
+            pdf_settings = exporter.PdfExportSettings()  # dpi?
+            exporter.exportToPdf(cf, pdf_settings)
+
+        with _output_step('MapView layout resource release'):
+            exporter = None
+            scaleBar = None
+            titleLabel = None
+            theMap = None
+            page = None
+            l = None
+
         import datetime
-        year = datetime.datetime.today().strftime('%Y')
-        jobYear = '20' + jn[:2]
-        if jobYear == year:
-            year = year
-        else:
-            year = jobYear
-            
-        path = os.path.join(jobsPath, year, jn)  # need to programattically grab year
-        jipath = os.path.join(path, "Job_Info")
-        
+        jipath = os.path.dirname(cf)
+
         cfile = str(jipath) + "\\" + jn + "_Contacts_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".xlsx"
         pfile = str(jipath) + "\\" + jn + "_Contacts_" + datetime.datetime.today().strftime(
@@ -967,35 +901,46 @@ class sgis_printMapView(object):
         outfile = str(jipath) + "\\" + jn+ "_MapView&Contacts_" + datetime.datetime.today().strftime(
             '%Y.%m.%d') + ".pdf"
 
-        #convert to PDF
-        excel = client.Dispatch("Excel.Application")
-        excel.Interactive = False
-        excel.Visible = False
-        excel.DisplayAlerts = False
-        
-        sheets = excel.Workbooks.Open(cfile)
-        wks = sheets.Worksheets[0]
-        wks.ExportAsFixedFormat(0,pfile)
-        sheets.Close(False)
-        sheets = None
-        excel.Quit()
-        excel = None
-        
-        filenames = [mvfile, pfile]
-        merger = PdfWriter()
-        for filename in filenames:
-            merger.append(filename)
-        merger.write(outfile)
-        merger.close()
-        merger = None
-        
-        try:
-            os.remove(cfile)
-            os.remove(pfile)
-            os.remove(mvfile)
-        
-        except Exception as e:
-            pass
+        with _output_step('MapView contacts PDF export (shared hidden Excel)'):
+            pdf_exporter = ExcelPdfExporter(self.iface, jipath, jn)
+            try:
+                with pdf_exporter.session():
+                    pdf_exporter.export_excel_to_pdf(cfile, pfile, fit_to_one_page=True)
+            except RuntimeError as error:
+                QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Critical)
+                QMessageBox.critical(self.iface.mainWindow(), 'MapView Contacts PDF', str(error))
+                raise
+            QgsMessageLog.logMessage('MapView contacts workbook closed; hidden Excel retained for reuse.',
+                                     'sGIS', level=Qgis.Info)
+
+        with _output_step('MapView merging map and contacts PDFs'):
+            filenames = [mvfile, pfile]
+            merger = PdfWriter()
+            try:
+                for filename in filenames:
+                    previous_count = len(merger.pages)
+                    merger.append(filename)
+                    if len(merger.pages) - previous_count != 1:
+                        message = 'Expected one page in {}; combined PDF was not written. Intermediate files were retained.'.format(filename)
+                        QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
+                        QMessageBox.critical(self.iface.mainWindow(), 'MapView PDF', message)
+                        raise RuntimeError(message)
+                merger.write(outfile)
+            finally:
+                merger.close()
+                merger = None
+            QgsMessageLog.logMessage('Saved two-page PDF (MapView, Contacts): {}'.format(outfile),
+                                     'sGIS', level=Qgis.Info)
+            self.iface.messageBar().pushSuccess('MapView', 'Saved two-page PDF: {}'.format(outfile))
+
+        with _output_step('MapView intermediate file cleanup'):
+            for filename in (cfile, pfile, mvfile):
+                try:
+                    with _output_step('MapView deleting {}'.format(os.path.basename(filename))):
+                        os.remove(filename)
+                except OSError as error:
+                    QgsMessageLog.logMessage('MapView could not delete {}: {}'.format(filename, error),
+                                             'sGIS', level=Qgis.Warning)
 
     def setPaperSizePortrait(self):
 
@@ -1042,13 +987,6 @@ class sgis_printMapView(object):
         form_config.setInitFilePath(jpy)
         self.iface.activeLayer().setEditFormConfig(form_config)
 
-        self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/supplementals.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/supplementals_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.iface.setActiveLayer(self.vl)
 
@@ -1064,27 +1002,18 @@ class sgis_printSiteMap(object):
         self.action.triggered.connect(self.run)
         self.action.trigger()
 
+    @output_progress('Generating SiteMap')
     def run(self):
         import datetime
         year = datetime.datetime.today().strftime('%Y')
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-
-        try:
-            attribs = self.iface.activeLayer().selectedFeatures()[0]
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "No Selection",
-                                 "Please ensure that you have a parcel selected\nand attempt to "
-                                 "generate the output again.\n\n"
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
+        attribs = get_output_job(self.iface, self.run)
+        if attribs is None:
             return
+        self.vl = self.iface.activeLayer()
 
         ids = [attribs.id()]
 
-        jobNo = attribs["job_no"]
+        jobNo = attribs["job_number"]
         jobYear = '20' + jobNo[:2]
 
         if jobYear == year:
@@ -1092,69 +1021,45 @@ class sgis_printSiteMap(object):
         else:
             year = jobYear
 
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-        self.vl.setSubsetString('"job_no"=\'%s\'' % jobNo)
-
-        path = os.path.join(jobsPath, year, jobNo)
+        path = jobFolders(jobNo, self.iface)
+        if path is None:
+            return
         dwgpath = os.path.join(path, "dwg")
 
-        QgsMessageLog.logMessage('Checking output folder: ' + path + '...', 'sGIS', level=Qgis.Info)
-
-        if not os.path.exists(path):
-            os.makedirs(path)
-
-        if not os.path.exists(dwgpath):
-            os.makedirs(dwgpath)
-
-        ifile = str(dwgpath) + "\\site.jpg"
-
-        QgsMessageLog.logMessage('Saving file: ' + ifile + '...', 'sGIS', level=Qgis.Info)
-
-        std =  os.path.dirname(os.path.realpath(__file__)) + '/qml/jobs_std.qml'
-        prn =  os.path.dirname(os.path.realpath(__file__)) + '/qml/jobs_print.qml'
-        sMap =  os.path.dirname(os.path.realpath(__file__)) + '/qml/jobs_siteMap.qml'
-
-        currentScale = self.iface.mapCanvas().scale()
-
-        layersNames = []
-        for i in self.iface.mapCanvas().layers():
-            layersNames.append(str(i.name()))
-
-        for l in layersNames:
-            self.toggleLayer(l, 0)
-
-        self.toggleLayer('USA_Topo_Maps', 1)
-        # QgsMessageLog.logMessage('USA_Topo_Maps...', 'sGIS', level=Qgis.Info)
-        self.toggleLayer('jobs', 1)
-        self.toggleLayer('ng911rdss', 1)
-
-        QgsProject.instance().layerTreeRoot().findGroup('IMAGERY').setItemVisibilityChecked(1)
-        QgsProject.instance().layerTreeRoot().findGroup('State Orthos').setItemVisibilityChecked(1)
-
-        self.iface.mapCanvas().zoomScale(8000)
-
-        self.vl.loadNamedStyle(prn)
-        self.vl.triggerRepaint()
-        self.make_jpg(dwgpath, jobNo)
-
-        self.vl.loadNamedStyle(std)
-
-        for l in layersNames:
-            self.toggleLayer(l, 1)
-
-        self.toggleLayer('USA_Topo_Maps', 0)
-        self.vl.triggerRepaint()
-        self.iface.mapCanvas().zoomScale(currentScale)
-        self.vl.setSubsetString('"supp_type"=\'%s\'' % 'X')
-        self.vl.selectByIds(ids)
-        self.reset()
-        resetLegend()
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
+        ifile = os.path.join(dwgpath, 'site.jpg')
+        QgsMessageLog.logMessage('Saving file: ' + ifile + '...', 'sGIS', level=Qgis.Info)
+        prn = os.path.join(os.path.dirname(__file__), 'QML', 'jobs_print.qml')
+
+        with _temporary_map_output(self.iface, (self.vl,)):
+            self.iface.setActiveLayer(self.vl)
+            self.vl.setSubsetString('"job_number"=\'%s\'' % jobNo)
+            for layer in self.iface.mapCanvas().layers():
+                self.toggleLayer(layer.name(), 0)
+            self.toggleLayer('USA_Topo_Maps', 1)
+            self.toggleLayer('jobs', 1)
+            self.toggleLayer('Maine NG911 Roads', 1)
+            root = QgsProject.instance().layerTreeRoot()
+            missing_groups = []
+            for name in ('IMAGERY', 'State Orthos'):
+                group = root.findGroup(name)
+                if group is None:
+                    missing_groups.append(name)
+                else:
+                    group.setItemVisibilityChecked(True)
+            if missing_groups:
+                message = 'Optional imagery groups not found: {}. SiteMap will use the available layers.'.format(
+                    ', '.join(missing_groups))
+                QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Warning)
+                self.iface.messageBar().pushWarning('SiteMap', message)
+            self.iface.mapCanvas().zoomScale(8000)
+            _load_map_print_style(self.vl, prn)
+            self.vl.triggerRepaint()
+            self.make_jpg(dwgpath, jobNo)
 
     def make_jpg(self, cf, jn):
 
+        set_output_stage('SiteMap layout setup')
         project = QgsProject.instance()
         l = QgsPrintLayout(project)
         l.initializeDefaults()
@@ -1190,6 +1095,7 @@ class sgis_printSiteMap(object):
         exporter = QgsLayoutExporter(l)
         jpg_settings = exporter.ImageExportSettings()  # dpi?
 
+        set_output_stage('SiteMap image rendering')
         res = exporter.exportToImage(cf + '\\site.jpg', jpg_settings)
         if res != QgsLayoutExporter.Success:
             res = exporter.exportToImage(cf + '\\site-1.jpg', jpg_settings)
@@ -1247,13 +1153,6 @@ class sgis_printSiteMap(object):
         form_config.setInitFilePath(jpy)
         self.iface.activeLayer().setEditFormConfig(form_config)
 
-        self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/supplementals.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/supplementals_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         self.iface.setActiveLayer(self.vl)
 
@@ -1332,7 +1231,7 @@ class sgis_exportPotreeOLD(object):
                 return
         else:
             job = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = job["job_no"]
+            jobNo = job["job_number"]
             msg = QMessageBox()
             msg.setWindowTitle('SELECT Job')
             msg.setText(str(jobNo) + ' is selected. Do you want to export that selection or choose a new selection?')
@@ -1399,7 +1298,7 @@ class sgis_exportPotreeOLD(object):
 
         try:
             feat = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = str(feat["job_no"])
+            jobNo = str(feat["job_number"])
             import datetime
             import subprocess
             year = datetime.datetime.today().strftime('%Y')
@@ -1423,11 +1322,12 @@ class sgis_exportPotreeOLD(object):
             self.objParams.append(self.objRotation)
             QgsMessageLog.logMessage('.OBJ Params: ' + str(self.objParams), 'sGIS', level=Qgis.Info)
 
-            path = os.path.join(jobsPath, year, jobNo)  # need to programattically grab year
+            path = jobFolders(jobNo, self.iface)
+            if path is None:
+                return
             jipath = os.path.join(path, "Job_Info")
             supath = os.path.join(path, "survey")
             panopath = supath + "\\360Pano\\"
-            jobFolders(jobNo)
             town = str(feat["town"])
 
             self.strObjParams = str(self.objParams)
@@ -1512,7 +1412,12 @@ class sgis_allOutputs(object):
     def __init__(self, iface):
         self.iface = iface
 
+    @output_progress('Generating All Outputs')
     def run(self):
+        if get_output_job(self.iface, self.run) is None:
+            return
+        if get_jobs_root(self.iface) is None:
+            return
         QgsMessageLog.logMessage('Generating Folder Face Label...', 'sGIS', level=Qgis.Info)
         self.folderFace_dialog = sgis_printFolderLabel(self.iface)
         self.folderFace_dialog.run()
