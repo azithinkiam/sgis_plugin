@@ -46,7 +46,7 @@ from .sgis_utils import get_output_job, jobFolders, resetLegend, sgis_bufferOwne
 from .sgis_config import dbServer, dbPort, db, dbUser, dbPass, estimatesPath, reportsPath, wwwURL, wwwRootFolder
 from .sgis_potree import sgis_ExportPotree
 from .sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
-from .sgis_folder_face import folder_face_details
+from .sgis_outputs import folder_face_details
 from .sgis_output_progress import output_progress
 
 QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)

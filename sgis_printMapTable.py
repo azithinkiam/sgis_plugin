@@ -15,7 +15,6 @@ from pypdf import PdfWriter
 from .sgis_abutters import sgis_abutters
 from .sgis_utils import get_output_job, resetLegend, jobFolders
 from .sgis_relatedwork import sgis_jobRelatedWorkFinder, sgis_abutterRelatedWorkFinder
-from .sgis_folder_face import folder_face_details
 from .sgis_output_progress import output_progress, set_output_stage
 from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.PyQt.QtCore import QCoreApplication, QTimer
@@ -86,6 +85,8 @@ class ExcelJobTableBuilder:
         self.ws = self.wb['maptable']
 
     def fill_job_info(self):
+        from .sgis_outputs import folder_face_details
+
         ws = self.ws
         feat = self.feat
         jobNo = self.jobNo

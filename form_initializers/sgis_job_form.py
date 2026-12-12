@@ -2,8 +2,9 @@ import os
 from decimal import Decimal, InvalidOperation
 
 from qgis.PyQt.QtCore import QSignalBlocker, Qt, QTimer
+from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
 )
 from qgis.core import (
@@ -13,7 +14,7 @@ from qgis.core import (
 from qgis.gui import QgsAttributeForm, QgsDateTimeEdit
 from qgis.utils import iface
 
-from sgis_plugin.sgis_folder_face import folder_face_details
+from sgis_plugin.sgis_outputs import folder_face_details
 from sgis_plugin.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
 
 
@@ -102,8 +103,15 @@ class JobFormController:
                          'manage_contacts', 'refresh_contacts')}
         if self.table is None or self.summary is None or any(button is None for button in self.buttons.values()):
             raise RuntimeError('The job form is missing its contacts table or controls.')
+        contacts_group = dialog.findChild(QGroupBox, 'contactsGroup')
+        if contacts_group is not None:
+            contacts_group.parentWidget().layout().insertWidget(1, contacts_group)
+        self.summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(['Client', 'Name', 'Job Role', 'Email', 'Phone'])
+        self.table.setHorizontalHeaderLabels(['Designation', 'Contact', 'Job Role', 'Email', 'Phone'])
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(30)
         header = self.table.horizontalHeader()
         for column in (0, 2, 4):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
@@ -116,6 +124,13 @@ class JobFormController:
         self.buttons['unlink_contact'].clicked.connect(self.unlink_contact)
         self.buttons['manage_contacts'].clicked.connect(self.manage_contacts)
         self.buttons['refresh_contacts'].clicked.connect(self.refresh)
+        locus_display = dialog.findChild(QLineEdit, 'locus_addr_location')
+        if locus_display is not None:
+            locus_editor = dialog.findChild(QLineEdit, 'locus_addr')
+            if locus_editor is None:
+                raise RuntimeError('The job form is missing its bound Locus Address editor.')
+            locus_editor.textChanged.connect(locus_display.setText)
+            locus_display.setText(locus_editor.text())
         for name in ('area', 'perimeter'):
             widget = dialog.findChild(QLineEdit, name)
             if widget is not None:
@@ -299,6 +314,7 @@ class JobFormController:
 
     def refresh(self):
         self.table.setRowCount(0)
+        self.summary.setStyleSheet('color: #e3b341; background: #292211; padding: 12px; border-radius: 6px;')
         self.refresh_folder_contacts({}, [])
         if self.job_id is None:
             self.summary.setText('Save the job before managing its contacts.')
@@ -310,12 +326,16 @@ class JobFormController:
             contact_by_id = {feature['contact_id']: feature for feature in contacts.getFeatures()}
             rows = self.job_links(links)
             self.refresh_folder_contacts(contact_by_id, rows)
-            rows.sort(key=lambda link: (not bool(link['is_client']),
+            client_links = [link for link in rows
+                            if not QgsVariantUtils.isNull(link['is_client']) and bool(link['is_client'])]
+            client_ids = {link.id() for link in client_links}
+            rows.sort(key=lambda link: (link.id() not in client_ids,
                                        self.text(contact_by_id[link['contact_id']]['contact_name']).casefold()
                                        if link['contact_id'] in contact_by_id else ''))
             for row, link in enumerate(rows):
                 contact = contact_by_id.get(link['contact_id'])
-                values = ['Primary' if bool(link['is_client']) else '',
+                is_client = link.id() in client_ids
+                values = ['CLIENT' if is_client else 'CONTACT',
                           self.text(contact['contact_name']) if contact else 'Missing contact {}'.format(link['contact_id']),
                           self.text(link['contact_role']) or (self.text(contact['contact_role']) if contact else ''),
                           self.text(contact['email']) if contact else '',
@@ -325,8 +345,27 @@ class JobFormController:
                     item = QTableWidgetItem(value)
                     if column == 0:
                         item.setData(Qt.ItemDataRole.UserRole, link.id())
+                    if is_client:
+                        item.setBackground(QBrush(QColor('#153d2a')))
+                        item.setForeground(QBrush(QColor('#a7f3c1')))
+                        font = item.font()
+                        font.setBold(True)
+                        item.setFont(font)
+                        item.setToolTip('CLIENT - primary contact for this job')
                     self.table.setItem(row, column, item)
-            self.summary.setText('{} linked contact(s).'.format(len(rows)))
+            client = contact_by_id.get(client_links[0]['contact_id']) if len(client_links) == 1 else None
+            client_name = self.text(client['contact_name']).strip() if client is not None else ''
+            if client_name:
+                details = [self.text(client[field]).strip() for field in ('email', 'phone')]
+                self.summary.setText('CLIENT  |  {}\n{}'.format(
+                    client_name, '  |  '.join(value for value in details if value)
+                    or '{} linked contact(s)'.format(len(rows))))
+                self.summary.setStyleSheet('color: #a7f3c1; background: #153d2a; border: 1px solid #238636; '
+                                          'padding: 12px; border-radius: 6px; font-weight: 600;')
+            else:
+                self.summary.setText('{} linked contact(s) | {}'.format(
+                    len(rows), 'Multiple CLIENT contacts: select one and choose Set CLIENT.' if len(client_links) > 1
+                    else 'Select a named contact and choose Set CLIENT.'))
             for button in self.buttons.values():
                 button.setEnabled(True)
         except RuntimeError as error:

@@ -35,13 +35,12 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `sgis_dev.py` — Development utility and experimental abutter-finding code.
 - `sgis_dialogs.py` — Dialog classes for labels, CAD, Potree, buffers, and supplemental type selection.
 - `sgis_excel_templates.py` — Excel output template loading and saving helpers.
-- `sgis_folder_face.py` — Folder-face job and contact validation.
 - `sgis_imports.py` — Spreadsheet-based job, plan, and supplemental import workflows.
 - `sgis_job_folder_ui.py` — Jobs-root selection, QGIS settings, and folder-creation notifications.
 - `sgis_job_folders.py` — Creates missing job folders beneath the selected root.
 - `sgis_jobs.py` — Job creation with staged progress/timings; editing, movement, geometry, location, parcel merge, and supplemental helpers.
 - `sgis_menu.py` — Builds plugin menus and dispatches actions to workflow classes.
-- `sgis_outputs.py` — Folder labels, yellow sheets, contact/estimate outputs, map views, site maps, and combined outputs.
+- `sgis_outputs.py` — Folder-face generation/shared validation, folder labels, yellow sheets, contacts/estimates, maps, and combined outputs.
 - `sgis_output_progress.py` — Shared busy progress window and stage updates for jobs, CAD, and print outputs.
 - `sgis_plans.py` — Legacy plan workflows retained as compatibility code; plan menu actions are not active.
 - `sgis_potree.py` — Potree point-cloud/web output workflow.
@@ -55,7 +54,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 
 ### `forms\`
 
-- `forms\jobs_custom.ui` — Current dark job form with contact management and YellowSheet fields.
+- `forms\jobs_custom.ui` — Dark job form with job details/locus address first, green CLIENT designation, location/geometry with synchronized address display, and Folder Face Label/YellowSheet tabs.
 - `forms\contacts_custom.ui` — Current dark contact form with mailing address, phone and email details.
 - `forms\sgis_buffer_form.ui` — Buffer-distance input dialog.
 - `forms\sgis_cadOutputs_form.ui` — CAD export layer-selection dialog.
@@ -185,6 +184,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `legacy\modules\sgis_buffer.py` — Generated Python implementation of the older buffer dialog.
 - `legacy\modules\sgis_dev.py.bak` — Backup of an older development module.
 - `legacy\modules\sgis_dialogs.py` — Older monolithic dialogs/workflows module formerly under `icons\`.
+- `legacy\modules\sgis_folder_face.py` — Archived validation module; active implementation is in `sgis_outputs.py`.
 - `legacy\modules\sgis_job_search.py` — Archived compatibility import for the current job search module.
 - `legacy\modules\sgis_menu.py` — Older menu module formerly under `icons\`.
 - `legacy\modules\sgis_outputs.py.bak` — Backup of an older outputs module.
