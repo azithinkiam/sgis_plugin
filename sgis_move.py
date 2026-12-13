@@ -10,6 +10,7 @@ from .sgis_abutters import (
     ensure_abutters_relation, generate_parcel_abutters, job_parcels_layer, parcel_gids,
     require_clean_postgres_edits, save_job_parcels, verified_job_parcel_features,
 )
+from .sgis_supplemental_links import save_supplemental_links, supplemental_link_connection, validate_supplemental_source
 
 
 def _move_location_values(layer, moved, parcels):
@@ -86,7 +87,7 @@ def move_selected_geometry(iface, layer, source_id, destination):
         source = layer.getFeature(source_id)
         if not source.isValid():
             raise RuntimeError('The source feature no longer exists.')
-        identity_fields = ('job_id', 'job_number') if layer.name() == 'jobs' else ('supp_number', 'supp_type')
+        identity_fields = ('job_id', 'job_number') if layer.name() == 'jobs' else ('sid', 'supp_number', 'supp_type')
         if any(source.fields().lookupField(name) < 0 for name in identity_fields):
             raise RuntimeError('The source layer is missing record identity fields.')
         if not layer.crs().isValid() or not destination.crs().isValid():
@@ -139,12 +140,17 @@ def move_selected_geometry(iface, layer, source_id, destination):
             required = ('gid', 'job_id', 'parcel_id', 'referrer', 'referrerj')
             if any(abutters.fields().lookupField(name) < 0 for name in required) or not abutters.crs().isValid():
                 raise RuntimeError('The abutters layer lacks required fields or a valid coordinate system.')
+        else:
+            if source.fields().lookupField('sid') < 0 or QgsVariantUtils.isNull(source['sid']):
+                raise RuntimeError('The source supplemental has no saved sid.')
+            validate_supplemental_source(layer, destination, 'parcels')
+            supplemental_link_connection(layer, 'parcels')
         reply = QMessageBox.question(
             iface.mainWindow(), 'Move Feature',
             'Move to {} selected parcel(s) and recalculate location, Map/Block/Lot and measurements?\n\n'
             'IDs, numbers and contact links are retained; parcels are not edited. '
             '{}'.format(len(features), 'Source parcel links and abutters will be replaced for this job only.'
-                        if is_job else 'Job parcel links and job abutters are not changed by supplemental moves.'),
+                        if is_job else 'Supplemental parcel links will be replaced; job links and abutters are not changed.'),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
         if reply != QMessageBox.StandardButton.Yes:
@@ -200,7 +206,10 @@ def move_selected_geometry(iface, layer, source_id, destination):
             abutters.triggerRepaint()
             message = 'Job moved; location and parcel links updated; {} abutter(s) regenerated.'.format(count)
         else:
-            message = 'Supplemental moved; location and measurements updated.'
+            status = ('Geometry and location saved; supplemental parcel links may not have been updated. '
+                      'Review public.supplemental_parcels before retrying.')
+            save_supplemental_links(layer, saved, 'parcels', source_gids, replace=True)
+            message = 'Supplemental moved; location, measurements and parcel links updated.'
         QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Info)
         iface.messageBar().pushSuccess('Move Feature', message)
     except (RuntimeError, ValueError, QgsCsException, QgsProviderConnectionException) as error:

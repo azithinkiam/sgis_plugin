@@ -18,6 +18,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
 
 from .sgis_abutters import *
 from .sgis_move import move_selected_geometry
+from .sgis_supplemental_links import save_supplemental_links, supplemental_link_connection, validate_supplemental_source
 
 if not hasattr(QMessageBox, "Ok"):
     QMessageBox.Ok = QMessageBox.StandardButton.Ok
@@ -101,6 +102,10 @@ class sgis_newParcelSupp(object):
                     self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
                     QgsMessageLog.logMessage('PLAN creation will begin for multiple parcels:',
                                              'sGIS', level=Qgis.Info)
+                    source_gids = parcel_gids(vLayer, list(vLayer.selectedFeatureIds()))
+                    supplementals = QgsProject.instance().mapLayersByName('supplementals')[0]
+                    validate_supplemental_source(supplementals, vLayer, 'parcels')
+                    supplemental_link_connection(supplementals, 'parcels')
 
                     self.iface.actionCopyFeatures().trigger()
                     self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
@@ -112,18 +117,14 @@ class sgis_newParcelSupp(object):
                     self.iface.actionIdentify().trigger()
 
                     # end merge features, launch form
-                    self.iface.activeLayer().commitChanges()
+                    if not self.iface.activeLayer().commitChanges():
+                        raise RuntimeError('Could not save the new supplemental: {}'.format(
+                            '; '.join(self.iface.activeLayer().commitErrors())))
                     layer = self.iface.activeLayer()
-                    prov = layer.dataProvider()
-
-                    idx = prov.fieldNameIndex('sid')
-
-                    oid = layer.maximumValue(idx)
-                    it = layer.getFeatures(QgsFeatureRequest().setFilterExpression(u'"sid" = {0}'.format(oid)))
-                    # QgsMessageLog.logMessage('sid: ' + str(sid) + ' it: ' + str(it), 'sGIS', level=Qgis.Info)
-                    for feature in it:
-                        f = feature.id()
-                        layer.select(f)
+                    selected = layer.selectedFeatures()
+                    if len(selected) != 1:
+                        raise RuntimeError('The supplemental was saved but could not be uniquely identified; no source links were added.')
+                    created_id = selected[0].id()
 
                     QgsMessageLog.logMessage('Launching form for merged feature...', 'sGIS', level=Qgis.Info)
 
@@ -134,20 +135,27 @@ class sgis_newParcelSupp(object):
                     QgsMessageLog.logMessage('RESULT: ' + str(result), 'sGIS', level=Qgis.Info)
 
                     if result:
-                        self.iface.activeLayer().commitChanges()
+                        if self.iface.activeLayer().isEditable() and not self.iface.activeLayer().commitChanges():
+                            raise RuntimeError('The supplemental remains saved, but form edits could not be saved: {}'.format(
+                                '; '.join(self.iface.activeLayer().commitErrors())))
                     else:
-                        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                        self.iface.actionRollbackAllEdits().trigger()
-
-                        for f in self.vl.selectedFeatures():
-                            self.vl.deleteFeature(f.id())
-
-                        self.iface.activeLayer().commitChanges()
+                        if self.vl.isEditable() and not self.vl.rollBack():
+                            raise RuntimeError('Could not discard cancelled supplemental edits.')
+                        if not self.vl.startEditing() or not self.vl.deleteFeature(created_id):
+                            raise RuntimeError('Could not remove the cancelled supplemental; review it before retrying.')
+                        if not self.vl.commitChanges():
+                            raise RuntimeError('Could not save removal of the cancelled supplemental: {}'.format(
+                                '; '.join(self.vl.commitErrors())))
                         return
 
                     self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
 
                     jobNo = self.vl.selectedFeatures()[0]
+                    try:
+                        save_supplemental_links(self.vl, jobNo, 'parcels', source_gids)
+                    except (RuntimeError, ValueError, QgsProviderConnectionException) as error:
+                        raise RuntimeError('Supplemental {} remains saved, but its parcel links may be incomplete: {}. '
+                                           'Check public.supplemental_parcels before retrying.'.format(jobNo['sid'], error)) from error
                     lat_lon = jobNo['lat_lon']
                     dd = float(lat_lon.split(',')[0])
                     dd2 = float(lat_lon.split(',')[1])
@@ -186,16 +194,10 @@ class sgis_newParcelSupp(object):
                     self.iface.setActiveLayer(self.vl)
 
                     layer = self.iface.activeLayer()
-                    prov = layer.dataProvider()
-
-                    idx = prov.fieldNameIndex('sid')
-
-                    oid = layer.maximumValue(idx)
-                    it = layer.getFeatures(QgsFeatureRequest().setFilterExpression(u'"sid" = {0}'.format(oid)))
-
-                    for feature in it:
-                        f = feature.id()
-                        layer.select(f)
+                    layer.selectByIds([created_id])
+                    jobNo = layer.getFeature(created_id)
+                    if not jobNo.isValid():
+                        raise RuntimeError('The saved supplemental could not be reloaded.')
 
                     jobNo = self.vl.selectedFeatures()[0]
                     kNo = jobNo["supp_number"]
@@ -224,8 +226,10 @@ class sgis_newParcelSupp(object):
             except Exception as e:
                 try:
                     self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-                except Exception as e:
+                except (TypeError, RuntimeError):
                     pass
+                QgsMessageLog.logMessage('Supplemental creation failed: {}'.format(e), 'sGIS', level=Qgis.Critical)
+                QMessageBox.critical(self.iface.mainWindow(), 'Supplemental creation failed', str(e))
                 return
 
     def active_edit(self):
@@ -237,43 +241,28 @@ class sgis_newParcelSupp(object):
             self.iface.activeLayer().commitChanges()
             self.iface.actionToggleEditing().trigger()
             layer = self.iface.activeLayer()
-            prov = layer.dataProvider()
-
-            idx = prov.fieldNameIndex('sid')
-
-            gid = layer.maximumValue(idx)
-            it = layer.getFeatures(QgsFeatureRequest().setFilterExpression(u'"sid" = {0}'.format(gid)))
-
-            for a in self.iface.mainWindow().children():
-                if a.objectName() == 'mActionDeselectAll':
-                    a.trigger()
-                    QgsMessageLog.logMessage('CLEAR: Previously selected parcel(s) have been cleared.',
-                                             'sGIS', level=Qgis.Info)
-
-            for feature in it:
-                f = feature.id()
-                layer.select(f)
-
-            f = layer.selectedFeatures()[0]
+            selected = layer.selectedFeatures()
+            if len(selected) != 1:
+                raise RuntimeError('The new supplemental could not be uniquely identified.')
+            f = selected[0]
 
             QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
-            self.iface.openFeatureForm(self.vl, f, False, True)
-            QGuiApplication.restoreOverrideCursor()
-            self.iface.activeLayer().commitChanges()
+            try:
+                result = self.iface.openFeatureForm(self.vl, f, False, True)
+            finally:
+                QGuiApplication.restoreOverrideCursor()
+            if result and layer.isEditable() and not layer.commitChanges():
+                raise RuntimeError('The supplemental remains saved, but form edits could not be saved: {}'.format(
+                    '; '.join(layer.commitErrors())))
             self.iface.messageBar().clearWidgets()
 
-            QgsMessageLog.logMessage('Saving changes...', 'sGIS', level=Qgis.Info)
-            return "GOOD!"
+            QgsMessageLog.logMessage('Supplemental form finished.', 'sGIS', level=Qgis.Info)
+            return result
 
 
 
         except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
-            return
+            raise RuntimeError('The supplemental remains saved; its form could not be completed: {}'.format(e)) from e
 
 
 class sgis_editSupp(object):

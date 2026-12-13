@@ -1,6 +1,6 @@
 # surveyorGIS (sGIS) PostgreSQL database ERD
 
-This diagram documents the **actual foreign-key constraints** in the supplied PostgreSQL catalog output. All nine application tables are included. PostGIS-managed `spatial_ref_sys`, `geometry_columns`, and `geography_columns` are omitted from the main diagram because they are extension infrastructure, not application relationships.
+This diagram documents the **actual foreign-key constraints** in the PostgreSQL catalog output. All eleven application tables are included. PostGIS-managed `spatial_ref_sys`, `geometry_columns`, and `geography_columns` are omitted from the main diagram because they are extension infrastructure, not application relationships.
 
 ```mermaid
 erDiagram
@@ -183,34 +183,47 @@ erDiagram
         text map_number
         text zipcode
     }
+    supplemental_parcels {
+        bigint supplemental_id PK,FK
+        int parcel_id PK,FK
+    }
+    supplemental_lines {
+        bigint supplemental_id PK,FK
+        bigint line_id PK,FK
+    }
     contacts o|--o{ jobs : "folder_contact_id"
     jobs ||--o{ job_contacts : "job_id"
     contacts ||--o{ job_contacts : "contact_id"
+    job_contacts o|--o{ jobs : "(job_id, folder_contact_id)"
     jobs ||--o{ job_lines : "job_id"
     line_features ||--o{ job_lines : "line_id"
     jobs ||--o{ job_parcels : "job_id"
     parcels ||--o{ job_parcels : "parcel_id"
     jobs o|--o{ abutters : "job_id nullable"
     parcels o|--o{ abutters : "parcel_id nullable"
+    supplementals ||--o{ supplemental_parcels : "supplemental_id"
+    parcels ||--o{ supplemental_parcels : "parcel_id"
+    supplementals ||--o{ supplemental_lines : "supplemental_id"
+    line_features ||--o{ supplemental_lines : "line_id"
 ```
 
 ## Relationship notes
 
-- `job_contacts`, `job_lines`, and `job_parcels` are many-to-many junction tables, each with a composite primary key.
-- `jobs.folder_contact_id` is nullable and references `contacts.contact_id`.
-- `abutters.job_id` and `abutters.parcel_id` are nullable foreign keys to `jobs.job_id` and `parcels.gid` respectively. A unique constraint covers `(job_id, parcel_id)`; PostgreSQL permits multiple null-containing pairs under ordinary unique semantics.
+- `job_contacts`, `job_lines`, `job_parcels`, `supplemental_parcels`, and `supplemental_lines` are many-to-many junction tables, each with a composite primary key.
+- `jobs.folder_contact_id` is nullable and references `contacts.contact_id`, and is further constrained by a composite foreign key `(job_id, folder_contact_id)` referencing `job_contacts(job_id, contact_id)` so a job's folder contact must be linked to that job.
+- `abutters.job_id` and `abutters.parcel_id` are nullable foreign keys to `jobs.job_id` and `parcels.gid` respectively. A unique constraint covers `(job_id, parcel_id)`, and a partial unique index `idx_abutters_job_null_parcel_unique` prevents duplicate manual abutter records when `parcel_id IS NULL`.
 - `job_contacts.is_client` is separate from `contact_role`. A partial unique index on `(job_id) WHERE is_client = true` permits at most one client-designated contact per job.
-- `supplementals` has no declared foreign-key relationships in the supplied output.
-- All three spatial polygon tables (`jobs`, `parcels`, `abutters`) use `geometry(MultiPolygon,26919)`; `line_features` uses `geometry(MultiLineString,26919)`.
+- All four spatial polygon tables (`jobs`, `parcels`, `abutters`, `supplementals`) use `geometry(MultiPolygon,26919)`; `line_features` uses `geometry(MultiLineString,26919)`.
 - The Mermaid `PK`, `FK`, and `UK` tags reflect declared constraints. Field types are abbreviated for diagram readability. The relationship symbols reflect nullable vs non-nullable foreign keys, not observed row counts.
 
 ## Constraint highlights
 
-- `jobs.job_number` and `contacts.contact_name` are unique.
-- `abutters` has a unique constraint on `(job_id, parcel_id)`.
-- `line_features.feature_type` is constrained to `road`, `utility`, or `easement`; geometry must be valid and nonempty.
-- `supplementals.supp_number` is unique, and `supp_type` has an enumerated check constraint.
+- `jobs.job_number`, `contacts.contact_name`, and `supplementals.supp_number` are unique.
+- `jobs(job_id, folder_contact_id)` references `job_contacts(job_id, contact_id)` (`ON UPDATE CASCADE ON DELETE RESTRICT`).
+- `abutters` enforces uniqueness on `(job_id, parcel_id)` and on `(job_id, COALESCE(map_bk_lot, ''), COALESCE(owner1, '')) WHERE parcel_id IS NULL`.
+- `line_features.feature_type` is constrained to `road`, `utility`, or `easement`; `supplementals.supp_type` has an enumerated check constraint.
+- All five spatial tables enforce valid, non-empty geometries via `CHECK` constraints (`chk_jobs_geom_valid`, `chk_abutters_geom_valid`, `chk_supplementals_geom_valid`, `chk_parcels_geom_valid`, and `line_features` geometry checks).
 
 ## GitHub usage
 
-Commit this file as `docs/brs-database-schema.md`. GitHub renders the Mermaid ERD in Markdown. Keep `brs-database-schema.mmd` alongside it for editing.
+Commit this file as `sgis-database-schema.md` (or `docs/sgis-database-schema.md`). GitHub renders the Mermaid ERD natively in Markdown.

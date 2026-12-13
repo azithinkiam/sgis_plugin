@@ -27,7 +27,10 @@ LAYER_FIELDS = {
     'jobs': JOB_FIELDS,
     'contacts': CONTACT_FIELDS,
     'job_contacts': ('job_id', 'contact_id', 'is_client', 'contact_role'),
+    'job_lines': ('job_id', 'line_id'),
     'supplementals': tuple(name for name, _, _ in FORM_FIELDS),
+    'supplemental_parcels': ('supplemental_id', 'parcel_id'),
+    'supplemental_lines': ('supplemental_id', 'line_id'),
     'parcels': ('gid',),
     'abutters': ('gid', 'job_id', 'parcel_id', 'referrer', 'referrerj'),
 }

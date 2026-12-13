@@ -1,6 +1,7 @@
 import os
 from decimal import Decimal, InvalidOperation
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QSignalBlocker, Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
@@ -79,7 +80,7 @@ def form_open(dialog, layer, feature):
         parent = parent.parentWidget()
     controller = JobFormController(form, layer, feature)
     form._sgis_job_form_controller = controller
-    QTimer.singleShot(0, lambda: controller.install_validation(form))
+    QTimer.singleShot(0, lambda f=form, c=controller: c.install_validation(f))
 
 
 class JobFormController:
@@ -87,6 +88,7 @@ class JobFormController:
         self.dialog = dialog
         self.layer = layer
         self.form = dialog
+        self.initial_feature = feature
         self.folder_contact = dialog.findChild(QComboBox, 'folder_name_contact')
         if self.folder_contact is None:
             raise RuntimeError('The loaded jobs UI is missing its Folder Name selector. Configure forms\\jobs_custom.ui and reopen the form.')
@@ -143,13 +145,17 @@ class JobFormController:
                 date_widget.setCalendarPopup(True)
         self.refresh()
 
+    def _widgets_alive(self):
+        widgets = [self.form, self.table, self.summary, self.folder_contact] + list(self.buttons.values())
+        return all(widget is not None and not sip.isdeleted(widget) for widget in widgets)
+
     def install_validation(self, form):
+        if form is None or sip.isdeleted(form) or not self._widgets_alive():
+            return
         self.refresh()
         buttons = form.findChild(QDialogButtonBox)
         if buttons is None:
-            message = 'Cannot find the job form buttons to enforce required contacts.'
-            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
-            QMessageBox.critical(self.dialog, 'Job Form', message)
+            # Embedded relation preview forms inside Identify Results do not own a QDialogButtonBox.
             return
         try:
             buttons.accepted.disconnect()
@@ -291,12 +297,30 @@ class JobFormController:
         if length > 0 and len(value) > length:
             raise RuntimeError('{} exceeds the field length of {} characters.'.format(label, length))
 
+    def current_folder_contact_id(self):
+        form_feature = self.form.currentFormFeature()
+        if form_feature.isValid() and form_feature.fields().lookupField('folder_contact_id') >= 0:
+            return form_feature['folder_contact_id']
+        if (self.initial_feature is not None and self.initial_feature.isValid()
+                and self.initial_feature.fields().lookupField('folder_contact_id') >= 0):
+            return self.initial_feature['folder_contact_id']
+        fid = form_feature.id() if form_feature.isValid() else (
+            self.initial_feature.id() if self.initial_feature is not None else -1
+        )
+        if fid is not None and fid >= 0 and self.layer is not None:
+            full_feature = self.layer.getFeature(fid)
+            if full_feature.isValid() and full_feature.fields().lookupField('folder_contact_id') >= 0:
+                return full_feature['folder_contact_id']
+        return None
+
     def folder_contact_changed(self, index):
-        if self.form.editable():
+        if self._widgets_alive() and self.form.editable():
             self.form.changeAttribute('folder_contact_id', self.folder_contact.itemData(index))
 
     def refresh_folder_contacts(self, contacts, rows):
-        current = self.form.currentFormFeature()['folder_contact_id']
+        if not self._widgets_alive():
+            return
+        current = self.current_folder_contact_id()
         linked_ids = {link['contact_id'] for link in rows}
         available = [contact for contact in contacts.values()
                      if contact['contact_id'] in linked_ids and self.text(contact['contact_name']).strip()]
@@ -314,6 +338,8 @@ class JobFormController:
         del blocker
 
     def refresh(self):
+        if not self._widgets_alive():
+            return
         self.table.setRowCount(0)
         self.summary.setStyleSheet('color: #e3b341; background: #292211; padding: 12px; border-radius: 6px;')
         self.refresh_folder_contacts({}, [])

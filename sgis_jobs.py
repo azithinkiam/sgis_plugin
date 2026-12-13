@@ -21,6 +21,7 @@ from qgis.core import *
 
 from .sgis_move import move_selected_geometry
 from .sgis_utils import resetLegend
+from .sgis_supplemental_links import save_supplemental_links, supplemental_link_connection, validate_supplemental_source
 from .sgis_output_progress import output_progress, set_output_stage
 from .form_initializers.sgis_supplemental_form import SUPPLEMENTAL_TYPES, configure_supplemental_form
 from .sgis_abutters import (
@@ -830,6 +831,7 @@ class sgis_newLPJob(object):
         self.road_selection_ids = set()
         self.shared_line_type = None
         self.shared_line_name = ''
+        self.supplemental_source_links = None
 
     def initGui(self, type, type2):
 
@@ -1586,6 +1588,22 @@ class sgis_newLPJob(object):
         # count features / merge if necessary.
         vLayer = self.iface.activeLayer()
         feats_count = vLayer.selectedFeatureCount()
+        if self.supp_type != 'X' and (self.poly == 2 or (self.poly == 0 and self.shared_line_type)):
+            supplementals = QgsProject.instance().mapLayersByName('supplementals')[0]
+            kind = 'parcels' if self.poly == 2 else 'lines'
+            validate_supplemental_source(supplementals, vLayer, kind)
+            if kind == 'parcels':
+                source_ids = parcel_gids(vLayer, list(vLayer.selectedFeatureIds()))
+            else:
+                selected = vLayer.selectedFeatures()
+                if not selected or any(feature.fields().lookupField('id') < 0 or QgsVariantUtils.isNull(feature['id'])
+                                       for feature in selected):
+                    raise RuntimeError('Selected shared lines must have saved IDs; no supplemental was created.')
+                source_ids = {int(feature['id']) for feature in selected}
+                if len(source_ids) != len(selected):
+                    raise RuntimeError('Selected shared lines must have distinct IDs; no supplemental was created.')
+            supplemental_link_connection(supplementals, kind)
+            self.supplemental_source_links = (kind, source_ids)
         # QgsMessageLog.logMessage('XX FEATURE COUNT: ' + str(feats_count) + ' | ' + str(self.supp_type),
         #                          'sGIS', level=Qgis.Info)
         if self.objectType in ('road_35ft', 'line_35ft') and self.supp_type == 'X':
@@ -1982,6 +2000,17 @@ class sgis_newLPJob(object):
         if self.iface.activeLayer().isEditable():
             if not self.iface.activeLayer().commitChanges():
                 raise RuntimeError('Could not save edits: ' + '; '.join(self.iface.activeLayer().commitErrors()))
+        if self.supp_type != 'X' and self.supplemental_source_links:
+            kind, source_ids = self.supplemental_source_links
+            saved = self.vl.getFeature(self.created_job_id)
+            if not saved.isValid():
+                raise RuntimeError('The supplemental remains saved, but could not be reloaded to record source links.')
+            try:
+                save_supplemental_links(self.vl, saved, kind, source_ids)
+            except (RuntimeError, ValueError, QgsProviderConnectionException) as error:
+                raise RuntimeError('Supplemental {} remains saved, but its source {} links may be incomplete: {}. '
+                                   'Check public.supplemental_{} before retrying.'.format(
+                                       saved['sid'], kind, error, kind)) from error
         self.iface.messageBar().clearWidgets()
         return 1
 
