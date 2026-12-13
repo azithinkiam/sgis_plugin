@@ -43,7 +43,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `sgis_outputs.py` — Folder-face generation/shared validation, folder labels, yellow sheets, contacts/estimates, maps, and combined outputs.
 - `sgis_output_progress.py` — Shared busy progress window and stage updates for jobs, CAD, and print outputs.
 - `sgis_plans.py` — Legacy plan workflows retained as compatibility code; plan menu actions are not active.
-- `sgis_potree.py` — Potree point-cloud/web output workflow.
+- `sgis_potree.py` — Job-folder Potree generation, final web-root copies and live console/status progress.
 - `sgis_printMapTable.py` — Builds and exports Excel/PDF map tables.
 - `sgis_relatedwork.py` — Finds related work for jobs and abutters.
 - `sgis_search.py` — Routes Search by Value to job-specific search or QGIS Select by Form.
@@ -54,7 +54,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 
 ### `forms\`
 
-- `forms\jobs_custom.ui` — Dark job form with job details/locus address first, green CLIENT designation, location/geometry with synchronized address display, and Folder Face Label/YellowSheet tabs.
+- `forms\jobs_custom.ui` — Dark job form with job details/address/Map/Block/Lot first, green CLIENT designation, location/geometry with synchronized displays, and Folder Face Label/YellowSheet tabs.
 - `forms\contacts_custom.ui` — Current dark contact form with mailing address, phone and email details.
 - `forms\sgis_buffer_form.ui` — Buffer-distance input dialog.
 - `forms\sgis_cadOutputs_form.ui` — CAD export layer-selection dialog.

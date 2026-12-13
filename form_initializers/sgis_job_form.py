@@ -124,13 +124,14 @@ class JobFormController:
         self.buttons['unlink_contact'].clicked.connect(self.unlink_contact)
         self.buttons['manage_contacts'].clicked.connect(self.manage_contacts)
         self.buttons['refresh_contacts'].clicked.connect(self.refresh)
-        locus_display = dialog.findChild(QLineEdit, 'locus_addr_location')
-        if locus_display is not None:
-            locus_editor = dialog.findChild(QLineEdit, 'locus_addr')
-            if locus_editor is None:
-                raise RuntimeError('The job form is missing its bound Locus Address editor.')
-            locus_editor.textChanged.connect(locus_display.setText)
-            locus_display.setText(locus_editor.text())
+        for field, label in (('locus_addr', 'Locus Address'), ('map_bk_lot', 'Map/Block/Lot')):
+            display = dialog.findChild(QLineEdit, field + '_location')
+            if display is not None:
+                editor = dialog.findChild(QLineEdit, field)
+                if editor is None:
+                    raise RuntimeError('The job form is missing its bound {} editor.'.format(label))
+                editor.textChanged.connect(display.setText)
+                display.setText(editor.text())
         for name in ('area', 'perimeter'):
             widget = dialog.findChild(QLineEdit, name)
             if widget is not None:
