@@ -576,7 +576,7 @@ class sgis_moveSupp(object):
             self.vl = parcels[0]
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
-                                         'Click OK and select one or more destination parcels. Only the existing supplemental geometry will change; parcels are not edited.',
+                                         'Click OK and select destination parcels. The supplemental geometry, location and measurements will be updated; parcels are not edited.',
                                          QMessageBox.Ok, QMessageBox.Cancel)
 
             if reply == QMessageBox.Ok:

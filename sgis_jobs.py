@@ -2572,7 +2572,7 @@ class sgis_moveJob(object):
             self.vl = parcels[0]
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
-                                         'Click OK and select one or more destination parcels. Only the existing job geometry will change; parcels are not edited.',
+                                         'Click OK and select destination parcels. The job geometry, location, parcel links and abutters will be updated; parcels are not edited.',
                                          QMessageBox.StandardButton.Ok, QMessageBox.StandardButton.Cancel)
 
             if reply == QMessageBox.StandardButton.Ok:

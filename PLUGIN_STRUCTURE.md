@@ -42,7 +42,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `sgis_job_folders.py` — Creates missing job folders beneath the selected root.
 - `sgis_jobs.py` — Job creation with staged progress/timings; editing, movement, geometry, location, parcel merge, and supplemental helpers.
 - `sgis_menu.py` — Builds plugin menus and dispatches actions to workflow classes.
-- `sgis_move.py` — Shared geometry-only relocation using QGIS layer edits; preserves record IDs, attributes and links.
+- `sgis_move.py` — Parcel-based relocation with recalculated location/measurements, replaced job parcel links and regenerated job abutters; retains record identity and contacts.
 - `sgis_outputs.py` — Folder-face generation/shared validation, folder labels, yellow sheets, contacts/estimates, maps, and combined outputs.
 - `sgis_output_progress.py` — Shared busy progress window and stage updates for jobs, CAD, and print outputs.
 - `sgis_plans.py` — Legacy plan workflows retained as compatibility code; plan menu actions are not active.

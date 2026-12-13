@@ -20,16 +20,22 @@ def require_clean_postgres_edits():
         raise RuntimeError('Save or discard PostgreSQL layer edits before proceeding: {}.'.format(', '.join(editing)))
 
 
-def job_parcels_layer(jobs):
+def job_parcels_layer(jobs, require_composite_key=False):
     if jobs.providerType() != 'postgres':
         raise RuntimeError('The jobs layer must use PostgreSQL to access public.job_parcels.')
-    uri = QgsDataSourceUri(jobs.dataProvider().dataSourceUri())
+    jobs_uri = QgsDataSourceUri(jobs.dataProvider().dataSourceUri())
+    uri = QgsDataSourceUri(jobs_uri.connectionInfo(False))
     uri.setDataSource('public', 'job_parcels', '', '')
     layer = QgsVectorLayer(uri.uri(False), 'job_parcels', 'postgres')
     if not layer.isValid():
         raise RuntimeError('Could not open public.job_parcels using the jobs layer connection.')
     if any(layer.fields().indexFromName(name) < 0 for name in ('job_id', 'parcel_id')):
         raise RuntimeError('public.job_parcels must contain job_id and parcel_id fields.')
+    if require_composite_key:
+        key_fields = {layer.fields().at(index).name() for index in layer.primaryKeyAttributes()}
+        if key_fields != {'job_id', 'parcel_id'}:
+            raise RuntimeError('Cannot safely replace job parcel links: QGIS did not identify the '
+                               '(job_id, parcel_id) composite primary key. Check public.job_parcels.')
     return layer
 
 
@@ -47,14 +53,60 @@ def parcel_gids(layer, feature_ids):
     return gids
 
 
-def save_job_parcels(jobs, job, gids):
+def verified_job_parcel_features(jobs, layer, job_id):
+    expression = '"job_id" = {}'.format(int(job_id))
+    features = list(layer.getFeatures(QgsFeatureRequest().setFilterExpression(expression)))
+    if any(QgsVariantUtils.isNull(feature['parcel_id']) for feature in features):
+        raise RuntimeError('Job {} has a source parcel link without a parcel ID; review public.job_parcels.'.format(job_id))
+    layer_gids = [int(feature['parcel_id']) for feature in features]
+    saved_gids = get_job_parcels(jobs, job_id)
+    if len(layer_gids) != len(saved_gids) or set(layer_gids) != saved_gids:
+        raise RuntimeError('Cannot safely replace source parcels for job {}: the QGIS layer sees {}, '
+                           'but the database reports {}. Review public.job_parcels before retrying.'.format(
+                               job_id, sorted(layer_gids), sorted(saved_gids)))
+    return features
+
+
+def save_job_parcels(jobs, job, gids, replace=False):
     if job.fields().lookupField('job_id') < 0 or QgsVariantUtils.isNull(job['job_id']):
         raise RuntimeError('The saved job has no job_id; source parcels were not recorded.')
     require_clean_postgres_edits()
-    layer = job_parcels_layer(jobs)
+    layer = job_parcels_layer(jobs, require_composite_key=replace)
+    existing_gids = set()
+    if replace:
+        features = verified_job_parcel_features(jobs, layer, job['job_id'])
+        if not layer.startEditing():
+            raise RuntimeError('Could not start editing public.job_parcels.')
+        existing_ids = []
+        for feature in features:
+            gid = int(feature['parcel_id'])
+            if gid in gids and gid not in existing_gids:
+                existing_gids.add(gid)
+            else:
+                existing_ids.append(feature.id())
+        for feature_id in existing_ids:
+            if not layer.deleteFeature(feature_id):
+                if not layer.rollBack():
+                    raise RuntimeError('Could not replace source parcel links or discard their edit session.')
+                raise RuntimeError('Could not remove an old source parcel link; link edits were discarded.')
+        if not layer.commitChanges():
+            raise RuntimeError('Could not save old parcel-link removals for job {}: {}. '
+                               'Review public.job_parcels before retrying.'.format(
+                                   job['job_id'], '; '.join(layer.commitErrors())))
+        remaining = get_job_parcels(jobs, job['job_id'])
+        if remaining != existing_gids:
+            raise RuntimeError('Old source parcel removal could not be verified for job {}: '
+                               'expected {}, found {}. No new links were added; review public.job_parcels '
+                               'and abutters before retrying.'.format(
+                                   job['job_id'], sorted(existing_gids), sorted(remaining)))
+        if not (set(gids) - existing_gids):
+            QgsMessageLog.logMessage('Verified source parcel gids {} for job ID {}.'.format(
+                sorted(existing_gids), job['job_id']), 'sGIS', level=Qgis.Info)
+            return
     if not layer.startEditing():
-        raise RuntimeError('Could not start editing public.job_parcels.')
-    for gid in sorted(gids):
+        raise RuntimeError('Could not start editing public.job_parcels. Old links may already have been removed; '
+                           'check the saved links before retrying.')
+    for gid in sorted(set(gids) - existing_gids):
         feature = QgsVectorLayerUtils.createFeature(layer, attributes={
             layer.fields().indexFromName('job_id'): int(job['job_id']),
             layer.fields().indexFromName('parcel_id'): gid,
@@ -92,7 +144,9 @@ def get_job_parcels(jobs, job_id):
 
 
 def generate_parcel_abutters(jobs, job, parcels, abutters, source_gids, canvas,
-                              add_missing=False, freehand=False, road_corridor=False):
+                              add_missing=False, freehand=False, road_corridor=False, replace=False):
+    if replace and add_missing:
+        raise RuntimeError('Choose replacement or adding missing abutters, not both.')
     if not source_gids and not (freehand or road_corridor):
         raise RuntimeError('No source parcels are recorded for this job; abutters were not generated.')
     if parcels.subsetString() or abutters.subsetString():
@@ -112,7 +166,10 @@ def generate_parcel_abutters(jobs, job, parcels, abutters, source_gids, canvas,
     request = QgsFeatureRequest().setFilterExpression(expression)
     existing = abutters.getFeatures(request)
     existing_gids = set()
-    if add_missing:
+    replace_ids = []
+    if replace:
+        replace_ids = [feature.id() for feature in existing]
+    elif add_missing:
         for feature in existing:
             if QgsVariantUtils.isNull(feature['parcel_id']):
                 raise RuntimeError('Existing abutter gid {} for job {} has no parcel_id; '
@@ -148,14 +205,14 @@ def generate_parcel_abutters(jobs, job, parcels, abutters, source_gids, canvas,
         outline.setToGeometry(buffer_geometry, buffer_crs)
         canvas.viewport().repaint()
         return _save_parcel_abutters(project, buffer_crs, buffer_geometry, parcels, abutters,
-                                     source_gids, existing_gids, job_id, job_number)
+                                     source_gids, existing_gids, job_id, job_number, replace_ids, replace)
     finally:
         canvas.scene().removeItem(outline)
         canvas.viewport().repaint()
 
 
 def _save_parcel_abutters(project, buffer_crs, buffer_geometry, parcels, abutters,
-                          source_gids, existing_gids, job_id, job_number):
+                          source_gids, existing_gids, job_id, job_number, replace_ids=(), replace=False):
     buffer_geometry.transform(QgsCoordinateTransform(buffer_crs, parcels.crs(), project))
     to_abutters = QgsCoordinateTransform(parcels.crs(), abutters.crs(), project)
     field_names = set(parcels.fields().names())
@@ -184,18 +241,49 @@ def _save_parcel_abutters(project, buffer_crs, buffer_geometry, parcels, abutter
                       'referrer': str(job_id), 'referrerj': job_number})
         candidates.append((gid, parcel_geometry, attrs))
 
-    if not candidates:
+    def verify_replacement():
+        expression = '"job_id" = {} OR ("job_id" IS NULL AND "referrerj" = {})'.format(
+            job_id, QgsExpression.quotedValue(job_number))
+        saved = list(abutters.getFeatures(QgsFeatureRequest().setFilterExpression(expression)))
+        expected = {gid for gid, _, _ in candidates}
+        if (len(saved) != len(candidates)
+                or any(QgsVariantUtils.isNull(feature['parcel_id']) for feature in saved)
+                or {int(feature['parcel_id']) for feature in saved} != expected):
+            raise RuntimeError('Replacement abutters for job {} could not be verified. '
+                               'Review saved abutters before retrying.'.format(job_number))
+
+    if not candidates and not replace_ids:
+        if replace:
+            verify_replacement()
         QgsMessageLog.logMessage('No missing abutters found for job {}.'.format(job_number), 'sGIS', level=Qgis.Info)
         return 0
     require_clean_postgres_edits()
     if not abutters.startEditing():
         raise RuntimeError('Could not start editing the abutters layer.')
-    missing_after_edit = set(candidates[0][2]) - set(abutters.fields().names())
+    missing_after_edit = (set(candidates[0][2]) if candidates else excluded) - set(abutters.fields().names())
     if missing_after_edit:
         if not abutters.rollBack():
             raise RuntimeError('Abutter fields changed when editing started and the edit session could not be discarded.')
         raise RuntimeError('Abutter fields disappeared when editing started: {}. Abutter edits were discarded.'.format(
             ', '.join(sorted(missing_after_edit))))
+    for feature_id in replace_ids:
+        if not abutters.deleteFeature(feature_id):
+            if not abutters.rollBack():
+                raise RuntimeError('Could not replace old abutters or discard their edit session.')
+            raise RuntimeError('Could not remove an old abutter; abutter edits were discarded.')
+    if replace_ids:
+        # QGIS commits additions before deletions; save removals first to avoid duplicate parcel links.
+        if not abutters.commitChanges():
+            raise RuntimeError('Could not save old abutter removal: {}. Review the abutters edit session.'.format(
+                '; '.join(abutters.commitErrors())))
+        if not candidates:
+            verify_replacement()
+            QgsMessageLog.logMessage('Removed old abutters for job {}; no new abutters found.'.format(job_number),
+                                     'sGIS', level=Qgis.Info)
+            abutters.triggerRepaint()
+            return 0
+        if not abutters.startEditing():
+            raise RuntimeError('Old abutters were removed, but editing could not restart for replacement abutters.')
     for gid, parcel_geometry, attrs in candidates:
         indices = {index: attrs[field.name()] for index, field in enumerate(abutters.fields())
                    if field.name() in attrs}
@@ -215,6 +303,8 @@ def _save_parcel_abutters(project, buffer_crs, buffer_geometry, parcels, abutter
     if not abutters.commitChanges():
         raise RuntimeError('Could not save abutters for job {}: {}. Review the abutters edit session '
                            'and database before retrying.'.format(job_number, '; '.join(abutters.commitErrors())))
+    if replace:
+        verify_replacement()
     QgsMessageLog.logMessage('Saved {} abutter(s) for job {}.'.format(len(candidates), job_number),
                              'sGIS', level=Qgis.Info)
     return len(candidates)
