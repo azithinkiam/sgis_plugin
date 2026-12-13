@@ -38,7 +38,7 @@ Database credentials are not stored in plugin configuration. Copy `sgis_plugin/c
 - [Plugin structure](docs/PLUGIN_STRUCTURE.md)
 - [Database schema](docs/DATABASE-SCHEMA.md)
 - [Change history](CHANGELOG.md)
-- [Release instructions](RELEASE_INSTRUCTIONS.md)
-- [Next steps](NEXT-STEPS.md)
+- [Release instructions](docs/RELEASE_INSTRUCTIONS.md)
+- [Next steps](docs/NEXT-STEPS.md)
 
 Use the Plugin Health Check after installation and before running migrations or batch outputs. Back up PostgreSQL and save or discard QGIS edit sessions before schema changes or geometry moves.

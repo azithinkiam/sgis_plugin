@@ -16,8 +16,8 @@ It inventories plugin files, including legacy files and compatibility copies; it
 
 - `README.md` — High-level project overview.
 - `CHANGELOG.md` — Development change history.
-- `NEXT-STEPS.md` — Improvement roadmap and proposed structure.
-- `RELEASE_INSTRUCTIONS.md` — Release and installation guidance.
+- `docs\NEXT-STEPS.md` — Improvement roadmap and proposed structure.
+- `docs\RELEASE_INSTRUCTIONS.md` — Release and installation guidance.
 - `docs\PLUGIN_STRUCTURE.md` — This inventory.
 - `docs\DATABASE-SCHEMA.md` — Database schema documentation.
 - `scripts\build_zip.py` — Builds the installable ZIP from `sgis_plugin\`, excluding local configuration, caches, tests, SQL, and legacy files.
