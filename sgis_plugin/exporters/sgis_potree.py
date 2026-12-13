@@ -16,9 +16,9 @@ from threading import Lock
 from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.core import QgsApplication, QgsProject, QgsMessageLog, Qgis
 
-from .sgis_config import wwwRootFolder, wwwURL, potreeConverter
-from .sgis_utils import jobFolders, resetLegend
-from .sgis_output_progress import OutputCancelled, output_cancel_event, output_progress, set_output_stage
+from ..core.sgis_config import wwwRootFolder, wwwURL, potreeConverter
+from ..core.sgis_utils import jobFolders, resetLegend
+from ..gui.sgis_output_progress import OutputCancelled, output_cancel_event, output_progress, set_output_stage
 
 
 def _potree_converter_path():

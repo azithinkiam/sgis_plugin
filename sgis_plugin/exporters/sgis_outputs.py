@@ -22,14 +22,14 @@ from qgis import processing
 from win32com import client
 from pypdf import PdfWriter
 
-from .sgis_config import reportsPath, estimatesPath
+from ..core.sgis_config import reportsPath, estimatesPath
 from .sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
-from .sgis_job_folder_ui import get_jobs_root, jobFolders
-from .sgis_utils import get_output_job, resetLegend
-from .sgis_abutters import *
-from .sgis_relatedwork import *
+from ..gui.sgis_job_folder_ui import get_jobs_root, jobFolders
+from ..core.sgis_utils import get_output_job, resetLegend
+from ..core.sgis_abutters import *
+from ..core.sgis_relatedwork import *
 from .sgis_printMapTable import ExcelPdfExporter, sgis_printMapTable
-from .sgis_output_progress import output_progress, set_output_stage
+from ..gui.sgis_output_progress import output_progress, set_output_stage
 
 
 class FolderFaceNeedsEditing(RuntimeError):
@@ -389,7 +389,9 @@ class sgis_printYellowSheet(object):
         from openpyxl.utils.exceptions import InvalidFileException
         from zipfile import BadZipFile
 
-        fPath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'GIS_templates.xlsx')
+        from ..resource_paths import GIS_TEMPLATES_PATH
+
+        fPath = GIS_TEMPLATES_PATH
         try:
             wb = load_workbook(fPath)
             if 'yellow' not in wb.sheetnames:
@@ -534,7 +536,9 @@ class sgis_printContacts(object):
         from openpyxl import load_workbook
 
         set_output_stage('Contacts: filling workbook')
-        template = os.path.join(os.path.dirname(__file__), 'GIS_templates.xlsx')
+        from ..resource_paths import GIS_TEMPLATES_PATH
+
+        template = GIS_TEMPLATES_PATH
         with open(template, 'rb') as source:
             wb = load_workbook(source)
         try:
@@ -1088,7 +1092,9 @@ class sgis_printSiteMap(object):
         self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
         ifile = os.path.join(dwgpath, 'site.jpg')
         QgsMessageLog.logMessage('Saving file: ' + ifile + '...', 'sGIS', level=Qgis.Info)
-        prn = os.path.join(os.path.dirname(__file__), 'QML', 'jobs_print.qml')
+        from ..resource_paths import QML_ROOT
+
+        prn = os.path.join(QML_ROOT, 'jobs_print.qml')
 
         with _temporary_map_output(self.iface, (self.vl,)):
             self.iface.setActiveLayer(self.vl)

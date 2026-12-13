@@ -15,8 +15,8 @@ from qgis.core import (
 from qgis.gui import QgsAttributeForm, QgsDateTimeEdit
 from qgis.utils import iface
 
-from sgis_plugin.sgis_outputs import folder_face_details
-from sgis_plugin.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
+from sgis_plugin.exporters.sgis_outputs import folder_face_details
+from sgis_plugin.gui.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
 
 
 JOB_FIELDS = (
@@ -34,7 +34,9 @@ def configure_job_form(layer):
     missing = [name for name in JOB_FIELDS if layer.fields().lookupField(name) < 0]
     if missing:
         raise RuntimeError('The jobs layer is missing fields: {}.'.format(', '.join(missing)))
-    ui_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'forms', 'jobs_custom.ui')
+    from ...resource_paths import FORMS_ROOT
+
+    ui_path = os.path.join(FORMS_ROOT, 'jobs_custom.ui')
     if not os.path.isfile(ui_path):
         raise RuntimeError('Job form not found: {}'.format(ui_path))
     config = layer.editFormConfig()

@@ -7,7 +7,7 @@ from qgis.core import QgsApplication, QgsFeature, QgsGeometry, QgsProject, QgsVe
 from qgis.PyQt.QtWidgets import QMessageBox
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from sgis_plugin import sgis_jobs, sgis_move, sgis_supplemental_links as links
+from sgis_plugin.core import sgis_jobs, sgis_move, sgis_supplemental_links as links
 
 
 class SupplementalLinksTests(unittest.TestCase):

@@ -30,9 +30,6 @@ from qgis.core import QgsProject, QgsMessageLog, QgsDataSourceUri, Qgis, QgsPrin
 
 from .sgis_jobs import parcel_job_locus_address, save_job_boundaries, save_job_centroid, save_job_measurements
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/forms")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
 
 
 class sgis_planImportXLSX(object):

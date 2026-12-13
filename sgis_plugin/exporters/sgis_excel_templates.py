@@ -12,7 +12,9 @@ class ExcelTemplateError(Exception):
 
 
 def load_output_template(filename, sheet_name):
-    path = os.path.join(os.path.dirname(__file__), 'templates', filename)
+    from ..resource_paths import TEMPLATES_ROOT
+
+    path = os.path.join(TEMPLATES_ROOT, filename)
     try:
         workbook = load_workbook(path)
     except (OSError, BadZipFile, InvalidFileException) as error:

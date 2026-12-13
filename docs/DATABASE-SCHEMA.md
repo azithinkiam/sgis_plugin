@@ -226,4 +226,4 @@ erDiagram
 
 ## GitHub usage
 
-Commit this file as `sgis-database-schema.md` (or `docs/sgis-database-schema.md`). GitHub renders the Mermaid ERD natively in Markdown.
+GitHub renders the Mermaid ERD in `docs/DATABASE-SCHEMA.md` natively in Markdown.

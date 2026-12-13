@@ -7,18 +7,18 @@ import os
 import zipfile
 
 from .sgis_dialogs import *
-from .sgis_outputs import *
-from .sgis_cad import *
-from .sgis_jobs import *
-from .sgis_supps import *
-from .sgis_imports import *
-from .sgis_abutters import *
+from ..exporters.sgis_outputs import *
+from ..exporters.sgis_cad import *
+from ..core.sgis_jobs import *
+from ..core.sgis_supps import *
+from ..core.sgis_imports import *
+from ..core.sgis_abutters import *
 from .sgis_search import *
-from .sgis_utils import *
-from .sgis_dev import *
+from ..core.sgis_utils import *
+from ..tools.sgis_dev import *
 from .sgis_job_folder_ui import select_jobs_root
-from .sgis_database import database_log_description, project_database_layer
-from .sgis_printMapTable import close_excel_session, sgis_printMapTable
+from ..core.sgis_database import database_log_description, project_database_layer
+from ..exporters.sgis_printMapTable import close_excel_session, sgis_printMapTable
 from qgis.core import Qgis, QgsMessageLog, QgsProject, QgsMapLayer, QgsReadWriteContext
 
 ICON_PATHS = {
@@ -38,7 +38,9 @@ ICON_PATHS = {
 }
 
 def icon(name):
-    return QIcon(os.path.join(os.path.dirname(__file__), ICON_PATHS[name]))
+    from ..resource_paths import GUI_ROOT
+
+    return QIcon(os.path.join(GUI_ROOT, ICON_PATHS[name]))
 
 class sgis_menu(object):
     def __init__(self, iface):
@@ -112,6 +114,50 @@ class sgis_menu(object):
             QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
             self.iface.messageBar().pushWarning('Saved Symbology', str(error))
 
+    def migrate_legacy_form_paths(self):
+        from ..gui.form_initializers.sgis_contact_form import configure_contact_form
+        from ..gui.form_initializers.sgis_job_form import configure_job_form
+        from ..gui.form_initializers.sgis_supplemental_form import configure_supplemental_form
+        from ..resource_paths import FORMS_ROOT, INITIALIZERS_ROOT
+
+        for layer_name, configure, ui_name, initializer_name in (
+            ('jobs', configure_job_form, 'jobs_custom.ui', 'sgis_job_form.py'),
+            ('contacts', configure_contact_form, 'contacts_custom.ui', None),
+            ('supplementals', configure_supplemental_form, 'supplemental_custom.ui', 'sgis_supplemental_form.py'),
+        ):
+            layers = QgsProject.instance().mapLayersByName(layer_name)
+            if len(layers) != 1:
+                continue
+            layer = layers[0]
+            config = layer.editFormConfig()
+            configured_ui = QgsProject.instance().pathResolver().readPath(config.uiForm())
+            configured_ui = os.path.normcase(os.path.abspath(configured_ui))
+            expected_ui = os.path.normcase(os.path.join(FORMS_ROOT, ui_name))
+            needs_migration = configured_ui != expected_ui
+
+            if initializer_name:
+                configured_init = QgsProject.instance().pathResolver().readPath(config.initFilePath())
+                configured_init = os.path.normcase(os.path.abspath(configured_init))
+                expected_init = os.path.normcase(os.path.join(INITIALIZERS_ROOT, initializer_name))
+                needs_migration = needs_migration or configured_init != expected_init
+
+            if not needs_migration:
+                continue
+            if layer.isEditable():
+                QgsMessageLog.logMessage(
+                    '{} form migration deferred until edits are saved or discarded.'.format(layer_name),
+                    'sGIS', level=Qgis.Warning,
+                )
+                continue
+            try:
+                configure(layer)
+                QgsMessageLog.logMessage(
+                    '{} form paths migrated to the modular package layout.'.format(layer_name),
+                    'sGIS', level=Qgis.Info,
+                )
+            except (RuntimeError, ValueError) as error:
+                QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
+
     def initGui(self):
         try:
             layer = project_database_layer(self.iface.activeLayer())
@@ -119,6 +165,7 @@ class sgis_menu(object):
         except RuntimeError as error:
             QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
         self.restore_saved_output_symbology()
+        self.migrate_legacy_form_paths()
         # Prep
         self.prep_dialog = sgis_prep(self.iface)
         self.prep_dialog.initGui()
@@ -211,7 +258,7 @@ class sgis_menu(object):
         select_jobs_root(self.iface)
 
     def healthCheck(self):
-        from .sgis_health_check import HealthCheckDialog
+        from ..tools.sgis_health_check import HealthCheckDialog
 
         dialog = HealthCheckDialog(self.iface)
         QTimer.singleShot(0, dialog.run_checks)

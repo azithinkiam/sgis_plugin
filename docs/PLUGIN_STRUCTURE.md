@@ -1,85 +1,97 @@
 # sGIS plugin: overview and file inventory
 
-This document describes the working tree as inspected on 12 December 2026. Paths are relative to the plugin root. It inventories plugin files, including legacy files and compatibility copies; it excludes Git internals, Visual Studio state, Python bytecode caches, and other generated local state. Files in `legacy\` are retained for reference and may contain obsolete paths, APIs, schemas, or dependencies. A file's presence does not guarantee that it is currently reachable from a menu or compatible with the live QGIS project.
-
-## Overview
-
-sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job and supplemental creation, editing and deletion; parcel and abutter operations; searching; and output/export tools. The plugin works with QGIS layers and, for several workflows, PostgreSQL/PostGIS tables. Windows and locally installed desktop Microsoft Excel are required for spreadsheet-to-PDF outputs; YellowSheet and MapTable conversions run Excel hidden. Other output operations depend on local files and external CAD tools, Potree, and ExifTool.
-
-`__init__.py` loads `sgis_menu.py`, which constructs the menus and dispatches operations to the root modules. Most workflow modules remain in the root; `modules\` currently holds the specialized jobs search dialog. The active custom forms are in `forms\`, with their controllers and configuration helpers in `form_initializers\`. `UI\` retains older project-facing forms and custom-form compatibility copies. Layer styles are in `QML\`, database scripts in `sql\`, and tests in `tests\`.
+This document describes the modular working tree as reorganized for the v4.4.0 package layout.
+It inventories plugin files, including legacy files and compatibility copies; it excludes Git internals, Visual Studio state, Python bytecode caches, and other generated local state. Files in `legacy\` are retained for reference and may contain obsolete paths, APIs, schemas, or dependencies. A file's presence does not guarantee that it is currently reachable from a menu or compatible with the live QGIS project.
 
 ### Important current-state notes
 
-- Plan creation, editing, movement and deletion are no longer exposed in the active menus. Only plan data and compatibility files remain.
-- The current job form is configured with `form_initializers\sgis_job_form.py`; the older job initializer is archived and not used by the plugin.
-- The current supplemental form is configured with `form_initializers\sgis_supplemental_form.py`. No separate `sgis_supplemental_sample.py` module is present in this working tree.
-- `metadata.txt` still reports version 3.40.1 and QGIS 3.0-4.0. This differs from active development and should be reconciled when preparing a release.
-- `UI\jobs_custom.ui` and `UI\supplemental_custom.ui` are compatibility copies, not synchronized mirrors of `forms\`. Root compatibility imports are archived under `legacy\`; projects using their former paths need reconfiguration.
-- Some QML styles use generated form layouts and may replace a layer's form configuration. Some saved projects may also retain obsolete form paths.
+- Paths are relative to the repository root unless a section specifies otherwise; the distributable QGIS plugin is the nested `sgis_plugin\` directory.
+- `sgis_plugin\metadata.txt` contains the plugin version and QGIS compatibility range. Increment its version by `.01` for each new version.
+- Local settings belong in `sgis_plugin\config.json`, which is ignored by Git and excluded from release ZIPs. `config.example.json` is the included template; the configuration loader uses it when no local file exists.
+- Saved projects can retain paths to the old root-level forms and initializers. Plugin startup attempts to reconfigure jobs, contacts, and supplementals; editable layers are deferred and other configurations may need manual review. Save the project after checking the forms. `gui\UI\` copies are not automatically synchronized with `gui\forms\`.
+- Plan creation, editing, movement, and deletion are not exposed in the active menus. Some QML files contain generated form layouts and can replace a layer's form configuration.
 - Some SQL scripts are destructive or one-time migrations. Back up the database and verify the live schema before running them.
 
-## Root files
+## Repository-level files and directories
 
-- `.gitattributes` — Git attributes and text handling rules.
-- `.gitignore` — Git ignore rules for local and generated files.
-- `__init__.py` — QGIS plugin entry point; creates the menu controller.
-- `config.json` — Local organization, path, and external-tool configuration; database credentials are not stored here.
-- `GIS_templates.xlsx` — Shared Excel workbook template for other print and output workflows.
-- `LICENSE.txt` — Plugin license text.
-- `metadata.txt` — QGIS plugin identity, version, compatibility range, and project metadata.
-- `PLUGIN_STRUCTURE.md` — This overview and per-file inventory.
-- `README.md` — Setup, workflow guidance, migration cautions, and chronological change history.
-- `sgis_abutters.py` — Abutter generation, source parcel associations, and related PostgreSQL edit checks.
-- `sgis_cad.py` — CAD/DXF exports with FEMA/Maine HAT queries, progress, hidden conversions and stage/output logs; contours disabled.
-- `sgis_config.py` — Reads `config.json` and exposes configuration values to other modules.
-- `sgis_database.py` — Resolves QGIS project-layer database connections and safe startup log metadata.
-- `sgis_dev.py` — Development utility and experimental abutter-finding code.
-- `sgis_dialogs.py` — Dialog classes for labels, CAD, Potree, buffers, and supplemental type selection.
-- `sgis_excel_templates.py` — Excel output template loading and saving helpers.
-- `sgis_imports.py` — Spreadsheet-based job, plan, and supplemental import workflows.
-- `sgis_health_check.py` — Read-only Utilities report for layers, forms, resources, folders, database connectivity and output prerequisites.
-- `sgis_job_folder_ui.py` — Jobs-root selection, QGIS settings, and folder-creation notifications.
-- `sgis_job_folders.py` — Creates missing job folders beneath the selected root.
-- `sgis_jobs.py` — Job creation with staged progress/timings; editing, movement, geometry, location, parcel merge, and supplemental helpers.
-- `sgis_menu.py` — Builds plugin menus and dispatches actions to workflow classes.
-- `sgis_move.py` — Parcel-based relocation with recalculated location/measurements, replaced job parcel links and regenerated job abutters; retains record identity and contacts.
-- `sgis_outputs.py` — Folder-face generation/shared validation, folder labels, yellow sheets, contacts/estimates, maps, and combined outputs.
-- `sgis_output_progress.py` — Shared busy progress window and stage updates for jobs, CAD, and print outputs.
-- `sgis_plans.py` — Legacy plan workflows retained as compatibility code; plan menu actions are not active.
-- `sgis_potree.py` — Job-folder Potree generation, final web-root copies and live console/status progress.
-- `sgis_printMapTable.py` — Builds and exports Excel/PDF map tables.
-- `sgis_relatedwork.py` — Finds related work for jobs and abutters.
-- `sgis_search.py` — Routes Search by Value to job-specific search or QGIS Select by Form.
+- `README.md` — High-level project overview.
+- `CHANGELOG.md` — Development change history.
+- `NEXT-STEPS.md` — Improvement roadmap and proposed structure.
+- `RELEASE_INSTRUCTIONS.md` — Release and installation guidance.
+- `docs\PLUGIN_STRUCTURE.md` — This inventory.
+- `docs\DATABASE-SCHEMA.md` — Database schema documentation.
+- `scripts\build_zip.py` — Builds the installable ZIP from `sgis_plugin\`, excluding local configuration, caches, tests, SQL, and legacy files.
+- `.github\workflows\lint-and-package.yml` — Compile, test, and package workflow.
+- `sql\`, `tests\`, and `legacy\` — Migrations, automated tests, and archived code; not part of the plugin package.
+- `.gitattributes`, `.gitignore`, and `LICENSE.txt` — Repository attributes, ignore rules, and license.
+
+## Runtime package: `sgis_plugin\`
+
+Paths in this section are relative to `sgis_plugin\`.
+
+- `__init__.py` — QGIS `classFactory()` entry point; loads `gui\sgis_menu.py`.
+- `metadata.txt` — Plugin identity, version, and QGIS compatibility range.
+- `config.example.json` — Template for local paths and settings.
+- `resource_paths.py` — Shared paths to package-owned forms, styles, icons, templates, and helpers.
+
+### `core\`
+
+- `sgis_abutters.py` — Abutter generation, parcel associations, and PostgreSQL edit checks.
+- `sgis_config.py` — Loads local or example configuration.
+- `sgis_database.py` — Resolves QGIS project-layer database connections and safe log metadata.
+- `sgis_imports.py` — Spreadsheet-based job, plan, and supplemental imports.
+- `sgis_job_folders.py` — Creates job directories and copies the panorama helper.
+- `sgis_jobs.py` — Job creation, geometry, measurements, and related helpers.
+- `sgis_move.py` — Parcel-based job and supplemental relocation.
+- `sgis_plans.py` — Retained plan workflow code; plan menu actions are inactive.
+- `sgis_relatedwork.py` — Job and abutter related-work lookups.
+- `sgis_supplemental_links.py` — Supplemental-to-parcel and shared-line associations.
 - `sgis_supps.py` — Supplemental creation, editing, and movement workflows.
-- `sgis_utils.py` — Shared utilities, deletion, buffering, folder handling, and other helpers.
+- `sgis_utils.py` — Shared utilities, deletion, buffering, and folder helpers.
+
+### `exporters\`
+
+- `sgis_cad.py` — CAD/DXF exports and FEMA/Maine HAT queries.
+- `sgis_excel_templates.py` — Excel template loading and output saving.
+- `sgis_outputs.py` — Folder face, labels, yellow sheets, contacts, maps, and combined outputs.
+- `sgis_potree.py` — Potree generation and web publishing.
+- `sgis_printMapTable.py` — Excel/PDF map-table generation.
+
+### `gui\` and `tools\`
+
+- `gui\sgis_dialogs.py` — Shared dialogs for outputs, buffers, and supplemental types.
+- `gui\sgis_job_folder_ui.py` — Jobs-root selection and folder notifications.
+- `gui\sgis_job_search.py` — Jobs and related-contacts search dialog.
+- `gui\sgis_menu.py` — Plugin menus, lifecycle hooks, and action dispatch.
+- `gui\sgis_output_progress.py` — Output progress and cancellation helpers.
+- `gui\sgis_search.py` — Routes searches to the job dialog or QGIS forms.
+- `tools\sgis_dev.py` — Developer utilities.
+- `tools\sgis_health_check.py` — Read-only layer, form, resource, folder, and dependency checks.
+
+Each Python subpackage includes an `__init__.py` package marker.
 
 ## Active forms and initializers
 
-### `forms\`
+### `sgis_plugin\gui\forms\`
 
-- `forms\jobs_custom.ui` — Dark job form with job details/address/Map/Block/Lot first, green CLIENT designation, location/geometry with synchronized displays, and Folder Face Label/YellowSheet tabs.
-- `forms\contacts_custom.ui` — Current dark contact form with mailing address, phone and email details.
-- `forms\sgis_buffer_form.ui` — Buffer-distance input dialog.
-- `forms\sgis_cadOutputs_form.ui` — CAD export layer-selection dialog.
-- `forms\sgis_contact_list.ui` — Contact list/data-entry form; current runtime use should be verified before removal.
-- `forms\sgis_label_form.ui` — Label-stock selection dialog.
-- `forms\sgis_potree_form.ui` — Potree export settings dialog.
-- `forms\sgis_supp_pre_form.ui` — Supplemental type selection dialog.
-- `forms\supplemental_custom.ui` — Current dark supplemental attribute form.
+- `jobs_custom.ui`, `contacts_custom.ui`, `parcels_custom.ui`, and `supplemental_custom.ui` — Custom layer attribute forms.
+- `sgis_buffer_form.ui` — Buffer-distance dialog.
+- `sgis_cadOutputs_form.ui` — CAD export options.
+- `sgis_contact_list.ui` — Contact list/data-entry form; verify runtime use before removal.
+- `sgis_label_form.ui` — Label-stock selector.
+- `sgis_potree_form.ui` — Potree export settings.
+- `sgis_supp_pre_form.ui` — Supplemental type selector.
 
-### `form_initializers\`
+### `sgis_plugin\gui\form_initializers\`
 
-- `form_initializers\__init__.py` — Marks the initializer directory as a Python package.
-- `form_initializers\sgis_job_form.py` — Configures the job form and controls its related-contact table and actions.
-- `form_initializers\sgis_contact_form.py` — Configures the current contact form and defines shared contact-detail fields.
-- `form_initializers\sgis_supplemental_form.py` — Configures type-dependent fields and dates; recognizes Qt/QGIS date editors directly or inside field wrappers.
+- `sgis_job_form.py` — Configures the job form and related-contact controls.
+- `sgis_contact_form.py` — Configures the contact form and shared contact fields.
+- `sgis_parcel_form.py` — Configures the parcel form and related-work controls.
+- `sgis_supplemental_form.py` — Configures supplemental fields, type-dependent visibility, and dates.
 
-### `modules\`
+## Project-facing UI files: `sgis_plugin\gui\UI\`
 
-- `modules\__init__.py` — Marks the support-module directory as a Python package.
-- `modules\sgis_job_search.py` — Dark job search dialog, including searches through related contacts.
-
-## Project-facing UI files: `UI\`
+Paths in this section are relative to `sgis_plugin\gui\`.
 
 - `UI\contacts.ui` — Older contact attribute form retained for project compatibility.
 - `UI\jobs_custom.ui` — Compatibility copy of the custom job form; not automatically synchronized.
@@ -87,7 +99,9 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `UI\supplemental_custom.ui` — Compatibility copy of the custom supplemental form; not automatically synchronized.
 - `UI\images\haystack-rock-surf.jpg` — Image referenced by older forms.
 
-## Layer styles: `QML\`
+## Layer styles: `sgis_plugin\gui\QML\`
+
+Paths in this section are relative to `sgis_plugin\gui\`.
 
 - `QML\abutters_print.qml` — Abutter layer print styling.
 - `QML\abutters_std.qml` — Standard abutter layer styling.
@@ -104,7 +118,9 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `QML\plans_std.qml` — Standard plan styling and generated form configuration.
 - `QML\supps_std.qml` — Legacy supplemental styling and generated form configuration for an older schema.
 
-## Icons and images: `icons\`
+## Icons and images: `sgis_plugin\gui\icons\`
+
+Paths in this section are relative to `sgis_plugin\gui\`.
 
 - `icons\buffers.svg` — Buffer action icon.
 - `icons\create.png` — Raster create icon.
@@ -124,7 +140,6 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 - `icons\sgis_search.png` — Older sGIS search icon.
 - `icons\sgis_select.png` — Older sGIS selection icon.
 - `icons\sgis_voronoi.png` — sGIS icon used by existing dialog/output code.
-- `icons\Thumbs.db` — Windows thumbnail cache retained in the tree.
 - `icons\user.svg` — Contacts/user action icon.
 - `icons\util.svg` — Utilities menu/action icon.
 - `icons\yellow.svg` — Yellow-sheet/output icon.
@@ -132,6 +147,7 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 ## Database scripts: `sql\`
 
 - `sql\add_job_folder_label_fields.sql` — Adds job folder-label fields and a contact foreign key.
+- `sql\add_job_yellowsheet_fields.sql` — Adds YellowSheet-related job and contact fields.
 - `sql\add_supplemental_zipcode.sql` — Adds supplemental ZIP storage.
 - `sql\create_job_lines.sql` — Creates shared job line tables; rerunning replaces existing line data and links.
 - `sql\create_supplementals.sql` — Creates the supplemental table; destructive to an existing table.
@@ -141,13 +157,15 @@ sGIS is a QGIS plugin for survey-oriented GIS workflows. Its menus provide job a
 
 ## Templates, tests and external helper
 
-- `templates\folder_face.xlsx` — Excel folder-face layout; the plugin fills the `face` sheet.
-- `templates\folder_label.xlsx` — Original seven-position folder-label sheet; separate from the folder face.
+- `sgis_plugin\resources\GIS_templates.xlsx` — Shared workbook for print and output workflows.
+- `sgis_plugin\resources\templates\folder_face.xlsx` — Excel folder-face layout; the plugin fills the `face` sheet.
+- `sgis_plugin\resources\templates\folder_label.xlsx` — Seven-position folder-label sheet.
+- `sgis_plugin\resources\360Tools\coords.cmd` — Runs ExifTool on JPEG images to generate a coordinates text file.
 - `tests\test_excel_templates.py` — Folder-face template regression tests.
 - `tests\test_job_folder_ui.py` — Jobs-root selection and persistence tests with QGIS stubs.
 - `tests\test_job_folders.py` — Job folder creation tests.
-- `tests\test_new_job_creation.py` — Unit tests for freehand and parcel-based job creation; run in a suitable QGIS/Python test environment.
-- `360Tools\coords.cmd` — Runs ExifTool on JPEG images to generate a coordinates text file.
+- `tests\test_new_job_creation.py` — Job-creation tests requiring QGIS Python.
+- `tests\test_supplemental_links.py` — Supplemental association tests requiring QGIS Python.
 
 ## Legacy archive
 

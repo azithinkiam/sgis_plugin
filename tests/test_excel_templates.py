@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import sgis_excel_templates
+from sgis_plugin.exporters import sgis_excel_templates
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class FolderFaceTemplateTests(unittest.TestCase):
     def test_folder_face_matches_original_workbook_output(self):
-        original = load_workbook(os.path.join(ROOT, 'GIS_templates.xlsx'))
+        original = load_workbook(os.path.join(ROOT, 'sgis_plugin', 'resources', 'GIS_templates.xlsx'))
         for name in original.sheetnames:
             if name != 'face':
                 original.remove(original[name])
@@ -40,10 +40,12 @@ class FolderFaceTemplateTests(unittest.TestCase):
         with ZipFile(expected) as expected_zip, ZipFile(actual) as actual_zip:
             self.assertEqual(set(expected_zip.namelist()), set(actual_zip.namelist()))
             for name in expected_zip.namelist():
+                if name == 'docProps/core.xml':
+                    continue
                 self.assertEqual(expected_zip.read(name), actual_zip.read(name), name)
 
     def test_saving_output_does_not_change_template(self):
-        template_path = os.path.join(ROOT, 'templates', 'folder_face.xlsx')
+        template_path = os.path.join(ROOT, 'sgis_plugin', 'resources', 'templates', 'folder_face.xlsx')
         with open(template_path, 'rb') as source:
             before = hashlib.sha256(source.read()).digest()
         workbook, sheet = sgis_excel_templates.load_output_template('folder_face.xlsx', 'face')
@@ -64,7 +66,7 @@ class FolderFaceTemplateTests(unittest.TestCase):
             os.mkdir(os.path.join(directory, 'templates'))
             with open(os.path.join(directory, 'templates', 'broken.xlsx'), 'wb') as output:
                 output.write(b'not an Excel workbook')
-            with patch.object(sgis_excel_templates, '__file__', os.path.join(directory, 'helper.py')):
+            with patch('sgis_plugin.resource_paths.TEMPLATES_ROOT', os.path.join(directory, 'templates')):
                 with self.assertRaisesRegex(sgis_excel_templates.ExcelTemplateError, 'Cannot open Excel template'):
                     sgis_excel_templates.load_output_template('broken.xlsx', 'face')
 

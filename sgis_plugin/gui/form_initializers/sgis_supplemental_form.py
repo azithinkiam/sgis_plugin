@@ -159,7 +159,9 @@ def configure_supplemental_form(layer):
             'the database schema before configuring the form.'.format(', '.join(missing))
         )
 
-    ui_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'forms', 'supplemental_custom.ui')
+    from ...resource_paths import FORMS_ROOT
+
+    ui_path = os.path.join(FORMS_ROOT, 'supplemental_custom.ui')
     if not os.path.isfile(ui_path):
         raise RuntimeError('Supplemental form not found: {}'.format(ui_path))
     config = layer.editFormConfig()

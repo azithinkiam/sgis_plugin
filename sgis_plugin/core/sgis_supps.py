@@ -12,9 +12,6 @@ from openpyxl.styles import Alignment
 from qgis.core import *
 from qgis.core import QgsProject, QgsMessageLog, Qgis
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/forms")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
 
 from .sgis_abutters import *
 from .sgis_move import move_selected_geometry

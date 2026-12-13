@@ -6,7 +6,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QEventLoop
 
-from .modules.sgis_job_search import JobSearchDialog
+from .sgis_job_search import JobSearchDialog
 
 
 class sgis_search(object):
@@ -97,10 +97,12 @@ class sgis_search(object):
             self.open_search()
             QgsMessageLog.logMessage('Search closed...', 'sGIS', level=Qgis.Info)
 
-            base_dir = os.path.dirname(os.path.realpath(__file__))
+            from ..resource_paths import QML_ROOT
+
+            base_dir = QML_ROOT
             if config:
                 if 'qml' in config:
-                    qmlPath = os.path.join(base_dir, 'QML', config['qml'])
+                    qmlPath = os.path.join(base_dir, config['qml'])
                     vLayer.loadNamedStyle(qmlPath)
         finally:
             vLayer.setEditFormConfig(original_form_config)

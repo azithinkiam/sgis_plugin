@@ -12,7 +12,7 @@ from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtCore import Qt, QVariant, QTimer
 from qgis.gui import QgsMapToolIdentifyFeature
 
-from .sgis_job_folder_ui import jobFolders
+from ..gui.sgis_job_folder_ui import jobFolders
 
 if not hasattr(QMessageBox, "Ok"):
     QMessageBox.Ok = QMessageBox.StandardButton.Ok
@@ -708,6 +708,8 @@ class sgis_bufferOwners(object):
 
     def load_qml(self, layer, qml_filename):
         """Load a QML style file for a layer."""
-        qml_path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'qml', qml_filename)
+        from ..resource_paths import QML_ROOT
+
+        qml_path = os.path.join(QML_ROOT, qml_filename)
         if os.path.exists(qml_path):
             layer.loadNamedStyle(qml_path)

@@ -17,7 +17,9 @@ def create_job_folders(root, job_number):
                       'survey', os.path.join('survey', '360Pano'), 'research'):
         os.makedirs(os.path.join(path, subfolder), exist_ok=True)
 
-    source = os.path.join(os.path.dirname(__file__), '360Tools', 'coords.cmd')
+    from ..resource_paths import TOOLS360_ROOT
+
+    source = os.path.join(TOOLS360_ROOT, 'coords.cmd')
     destination = os.path.join(path, 'survey', '360Pano', 'coords.cmd')
     if not os.path.exists(destination):
         shutil.copyfile(source, destination)

@@ -22,8 +22,8 @@ from qgis.core import (
 from qgis import processing
 from functools import partial
 
-from .sgis_utils import jobFolders, resetLegend
-from .sgis_output_progress import output_progress, set_output_stage
+from ..core.sgis_utils import jobFolders, resetLegend
+from ..gui.sgis_output_progress import output_progress, set_output_stage
 
 
 @contextmanager

@@ -34,8 +34,6 @@ class FakeSettings:
 class JobFolderUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        package = types.ModuleType('_folder_test_package')
-        package.__path__ = [ROOT]
         qgis = types.ModuleType('qgis')
         pyqt = types.ModuleType('qgis.PyQt')
         core = types.ModuleType('qgis.PyQt.QtCore')
@@ -46,12 +44,13 @@ class JobFolderUiTests(unittest.TestCase):
         widgets.QMessageBox = Mock()
         qgis_core.Qgis = types.SimpleNamespace(Info=0, Critical=1)
         qgis_core.QgsMessageLog = Mock()
-        modules = {'_folder_test_package': package, 'qgis': qgis, 'qgis.PyQt': pyqt,
+        modules = {'qgis': qgis, 'qgis.PyQt': pyqt,
                    'qgis.PyQt.QtCore': core, 'qgis.PyQt.QtWidgets': widgets,
                    'qgis.core': qgis_core}
         with patch.dict(sys.modules, modules):
             spec = importlib.util.spec_from_file_location(
-                '_folder_test_package.sgis_job_folder_ui', os.path.join(ROOT, 'sgis_job_folder_ui.py'))
+                'sgis_plugin.gui.sgis_job_folder_ui',
+                os.path.join(ROOT, 'sgis_plugin', 'gui', 'sgis_job_folder_ui.py'))
             cls.ui = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(cls.ui)
 

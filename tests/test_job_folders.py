@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from sgis_job_folders import create_job_folders
+from sgis_plugin.core.sgis_job_folders import create_job_folders
 
 
 class JobFolderTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class JobFolderTests(unittest.TestCase):
 
     def test_directory_errors_are_not_hidden(self):
         with tempfile.TemporaryDirectory() as root:
-            with patch('sgis_job_folders.os.makedirs', side_effect=PermissionError('denied')):
+            with patch('sgis_plugin.core.sgis_job_folders.os.makedirs', side_effect=PermissionError('denied')):
                 with self.assertRaisesRegex(PermissionError, 'denied'):
                     create_job_folders(root, '26-001')
 

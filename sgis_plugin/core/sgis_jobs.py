@@ -22,8 +22,8 @@ from qgis.core import *
 from .sgis_move import move_selected_geometry
 from .sgis_utils import resetLegend
 from .sgis_supplemental_links import save_supplemental_links, supplemental_link_connection, validate_supplemental_source
-from .sgis_output_progress import output_progress, set_output_stage
-from .form_initializers.sgis_supplemental_form import SUPPLEMENTAL_TYPES, configure_supplemental_form
+from ..gui.sgis_output_progress import output_progress, set_output_stage
+from ..gui.form_initializers.sgis_supplemental_form import SUPPLEMENTAL_TYPES, configure_supplemental_form
 from .sgis_abutters import (
     get_job_parcels, job_parcels_layer, parcel_gids, require_clean_postgres_edits, save_job_parcels,
     sgis_abutters,

@@ -12,10 +12,10 @@ from win32com import client
 from pywintypes import com_error
 from pypdf import PdfWriter
 
-from .sgis_abutters import sgis_abutters
-from .sgis_utils import get_output_job, resetLegend, jobFolders
-from .sgis_relatedwork import sgis_jobRelatedWorkFinder, sgis_abutterRelatedWorkFinder
-from .sgis_output_progress import output_progress, set_output_stage
+from ..core.sgis_abutters import sgis_abutters
+from ..core.sgis_utils import get_output_job, resetLegend, jobFolders
+from ..core.sgis_relatedwork import sgis_jobRelatedWorkFinder, sgis_abutterRelatedWorkFinder
+from ..gui.sgis_output_progress import output_progress, set_output_stage
 from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.PyQt.QtCore import QCoreApplication, QTimer
 
@@ -80,7 +80,9 @@ class ExcelJobTableBuilder:
         return default if str(val) == 'NULL' else val
 
     def load_template(self, template_file):
-        fPath = os.path.join(os.path.dirname(os.path.realpath(__file__)), template_file)
+        from ..resource_paths import RESOURCES_ROOT
+
+        fPath = os.path.join(RESOURCES_ROOT, template_file)
         self.wb = load_workbook(fPath)
         self.ws = self.wb['maptable']
 

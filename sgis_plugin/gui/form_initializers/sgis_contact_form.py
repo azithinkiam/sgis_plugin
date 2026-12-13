@@ -21,7 +21,9 @@ def configure_contact_form(layer):
     missing = [name for name in CONTACT_FIELDS if layer.fields().lookupField(name) < 0]
     if missing:
         raise RuntimeError('The contacts layer is missing fields: {}. Review the YellowSheet migration and reload the layer fields.'.format(', '.join(missing)))
-    ui_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'forms', 'contacts_custom.ui')
+    from ...resource_paths import FORMS_ROOT
+
+    ui_path = os.path.join(FORMS_ROOT, 'contacts_custom.ui')
     if not os.path.isfile(ui_path):
         raise RuntimeError('Contact form not found: {}'.format(ui_path))
     config = layer.editFormConfig()

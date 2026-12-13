@@ -166,3 +166,11 @@ cython_debug/
 /layer.source
 /sgis_plugin.sln
 /sgis_plugin.sln
+
+# Local plugin configuration and generated releases
+config.json
+sgis_plugin/config.json
+Thumbs.db
+icons/Thumbs.db
+sgis_plugin/gui/icons/Thumbs.db
+dist/

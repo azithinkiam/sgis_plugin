@@ -7,7 +7,7 @@ from qgis.core import QgsApplication, QgsEditFormConfig, QgsFeature, QgsProject,
 from qgis.PyQt.QtCore import QCoreApplication
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from sgis_plugin import sgis_jobs
+from sgis_plugin.core import sgis_jobs
 
 
 class NewFreehandJobTests(unittest.TestCase):

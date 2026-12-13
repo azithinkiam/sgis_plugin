@@ -33,21 +33,19 @@ from qgis.core import *
 from qgis.core import QgsProject, QgsMessageLog, QgsDataSourceUri, Qgis, QgsPrintLayout, QgsUnitTypes, QgsLayoutSize, \
     QgsLayoutItemMap, QgsLayoutItemLabel, QgsLayoutItemScaleBar, QgsLayoutExporter
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/forms")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
-sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
+from ..resource_paths import FORMS_ROOT, ICONS_ROOT, TOOLS360_ROOT
 
-from .sgis_jobs import sgis_newLPJob
+from ..core.sgis_jobs import sgis_newLPJob
 
-from .sgis_cad import sgis_exportCAD, sgis_exportDXF
-from .sgis_utils import get_output_job, jobFolders, resetLegend, sgis_bufferOwners
-from .sgis_config import estimatesPath, reportsPath, wwwURL, wwwRootFolder
-from .sgis_potree import sgis_ExportPotree
-from .sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
-from .sgis_outputs import folder_face_details
+from ..exporters.sgis_cad import sgis_exportCAD, sgis_exportDXF
+from ..core.sgis_utils import get_output_job, jobFolders, resetLegend, sgis_bufferOwners
+from ..core.sgis_config import estimatesPath, reportsPath, wwwURL, wwwRootFolder
+from ..exporters.sgis_potree import sgis_ExportPotree
+from ..exporters.sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
+from ..exporters.sgis_outputs import folder_face_details
 from .sgis_output_progress import output_progress
 
-QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)
+QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0.01 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)
 QgsMessageLog.logMessage('welcome.', 'sGIS', level=Qgis.Info)
 resetLegend()
 
@@ -63,7 +61,7 @@ class sgis_prep(object):
 
     def initGui(self):
 
-        icon = QIcon(os.path.dirname(__file__) + "/icons/brsgis_voronoi.png")
+        icon = QIcon(os.path.join(ICONS_ROOT, "sgis_voronoi.png"))
         self.action = QAction(icon, "PREP", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
 
@@ -87,7 +85,7 @@ class sgis_label_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_label_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_label_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         # Connect dial value change if needed
@@ -169,7 +167,7 @@ class sgis_potreeExport_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_potree_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_potree_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         buttonBox.accepted.connect(self.launch_form)
@@ -231,7 +229,7 @@ class sgis_CADexportOrig_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_cadOutputs_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_cadOutputs_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         buttonBox.accepted.connect(self.launch_form)
@@ -270,7 +268,7 @@ class sgis_CADexportNEW_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_cadOutputs_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_cadOutputs_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         buttonBox.accepted.connect(self.launch_form)
@@ -309,7 +307,7 @@ class sgis_buffer_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_buffer_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_buffer_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         buttonBox.accepted.connect(self.launch_form)
@@ -330,7 +328,7 @@ class sgis_supp_dialog(QDialog):
         super().__init__()
         self.iface = iface
         # Load the .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "forms", "sgis_supp_pre_form.ui")
+        ui_path = os.path.join(FORMS_ROOT, "sgis_supp_pre_form.ui")
         uic.loadUi(ui_path, self)
         buttonBox = self.buttonBox
         buttonBox.accepted.connect(partial(self.launch_form, pType))

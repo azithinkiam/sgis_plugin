@@ -6,7 +6,7 @@ from qgis.PyQt.QtCore import QSettings
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
 from qgis.core import Qgis, QgsMessageLog
 
-from .sgis_job_folders import create_job_folders
+from ..core.sgis_job_folders import create_job_folders
 
 
 JOBS_ROOT_SETTING = 'sGIS/jobsRoot'

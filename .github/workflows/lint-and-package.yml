@@ -1,0 +1,30 @@
+name: Lint and Package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile Python sources
+        run: python -m compileall -q sgis_plugin scripts tests
+
+      - name: Run standard-library tests
+        run: python -m unittest discover -s tests -p "test*.py"
+
+      - name: Build QGIS plugin ZIP
+        run: python scripts/build_zip.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sgis-plugin-zip
+          path: dist/*.zip

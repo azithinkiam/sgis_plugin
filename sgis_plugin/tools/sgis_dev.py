@@ -1,5 +1,5 @@
 ﻿from qgis.PyQt.QtWidgets import QMessageBox
-from .sgis_abutters import sgis_abutters
+from ..core.sgis_abutters import sgis_abutters
 from qgis.core import (
     QgsProject, QgsGeometry, QgsMessageLog, Qgis, QgsFeature, QgsFeatureRequest
 )

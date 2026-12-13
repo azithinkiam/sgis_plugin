@@ -14,15 +14,17 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.core import Qgis, QgsDataSourceUri, QgsMessageLog, QgsProject, QgsProviderConnectionException, QgsProviderRegistry, QgsVectorLayer
 
-from . import sgis_config
-from .sgis_database import database_log_description, project_database_layer
-from .form_initializers.sgis_contact_form import CONTACT_FIELDS
-from .form_initializers.sgis_job_form import JOB_FIELDS
-from .form_initializers.sgis_supplemental_form import FORM_FIELDS
-from .sgis_job_folder_ui import JOBS_ROOT_SETTING
+from ..core import sgis_config
+from ..core.sgis_database import database_log_description, project_database_layer
+from ..gui.form_initializers.sgis_contact_form import CONTACT_FIELDS
+from ..gui.form_initializers.sgis_job_form import JOB_FIELDS
+from ..gui.form_initializers.sgis_supplemental_form import FORM_FIELDS
+from ..gui.sgis_job_folder_ui import JOBS_ROOT_SETTING
 
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+from ..resource_paths import PACKAGE_ROOT, GUI_ROOT, INITIALIZERS_ROOT, FORMS_ROOT, QML_ROOT, RESOURCES_ROOT, TEMPLATES_ROOT
+
+ROOT = PACKAGE_ROOT
 LAYER_FIELDS = {
     'jobs': JOB_FIELDS,
     'contacts': CONTACT_FIELDS,
@@ -68,7 +70,7 @@ def collect_health_checks(active_layer=None):
         if form_spec:
             ui, initializer, function = form_spec
             config = layer.editFormConfig()
-            expected_ui = os.path.join(ROOT, 'forms', ui)
+            expected_ui = os.path.join(FORMS_ROOT, ui)
             configured_ui = project.pathResolver().readPath(config.uiForm())
             differences = []
             if os.path.normcase(os.path.abspath(configured_ui)) != os.path.normcase(expected_ui):
@@ -79,7 +81,7 @@ def collect_health_checks(active_layer=None):
                 differences.append('Initializer function: {!r}; expected {!r}'.format(config.initFunction(), function))
             if initializer:
                 configured_init = project.pathResolver().readPath(config.initFilePath())
-                expected_init = os.path.join(ROOT, 'form_initializers', initializer)
+                expected_init = os.path.join(INITIALIZERS_ROOT, initializer)
                 if os.path.normcase(os.path.abspath(configured_init)) != os.path.normcase(expected_init):
                     differences.append('Initializer file: {!r}; expected {!r}'.format(configured_init, expected_init))
                 if config.initCodeSource() != Qgis.AttributeFormPythonInitCodeSource.File:
@@ -93,7 +95,7 @@ def collect_health_checks(active_layer=None):
             }[name]
             if differences:
                 differences.append('After saving/discarding edits, run in the QGIS Python Console: '
-                                   'from sgis_plugin.form_initializers.{} import {}; '
+                                   'from sgis_plugin.gui.form_initializers.{} import {}; '
                                    '{}(QgsProject.instance().mapLayersByName({!r})[0]); '
                                    'then save the project.'.format(module, configure, configure, name))
             add('WARNING' if differences else 'OK', name + ' form',
@@ -110,18 +112,23 @@ def collect_health_checks(active_layer=None):
             path if available else 'Folder is unset or unavailable. Review plugin settings.')
 
     for relative in (
-        'forms\\jobs_custom.ui', 'forms\\contacts_custom.ui', 'forms\\supplemental_custom.ui',
-        'form_initializers\\sgis_job_form.py', 'form_initializers\\sgis_contact_form.py',
-        'form_initializers\\sgis_supplemental_form.py',
-        'QML\\jobs_print.qml', 'QML\\jobs_siteMap.qml', 'QML\\abutters_print.qml',
+        os.path.join(FORMS_ROOT, 'jobs_custom.ui'),
+        os.path.join(FORMS_ROOT, 'contacts_custom.ui'),
+        os.path.join(FORMS_ROOT, 'supplemental_custom.ui'),
+        os.path.join(INITIALIZERS_ROOT, 'sgis_job_form.py'),
+        os.path.join(INITIALIZERS_ROOT, 'sgis_contact_form.py'),
+        os.path.join(INITIALIZERS_ROOT, 'sgis_supplemental_form.py'),
+        os.path.join(QML_ROOT, 'jobs_print.qml'),
+        os.path.join(QML_ROOT, 'jobs_siteMap.qml'),
+        os.path.join(QML_ROOT, 'abutters_print.qml'),
     ):
-        exists = os.path.isfile(os.path.join(ROOT, relative))
+        exists = os.path.isfile(relative)
         add('OK' if exists else 'ERROR', relative, 'Present.' if exists else 'Missing plugin resource; restore it from the plugin package.')
 
     templates = (
-        (os.path.join(ROOT, 'GIS_templates.xlsx'), ('yellow', 'contacts', 'maptable')),
-        (os.path.join(ROOT, 'templates', 'folder_face.xlsx'), ('face',)),
-        (os.path.join(ROOT, 'templates', 'folder_label.xlsx'), ('label',)),
+        (os.path.join(RESOURCES_ROOT, 'GIS_templates.xlsx'), ('yellow', 'contacts', 'maptable')),
+        (os.path.join(TEMPLATES_ROOT, 'folder_face.xlsx'), ('face',)),
+        (os.path.join(TEMPLATES_ROOT, 'folder_label.xlsx'), ('label',)),
         (os.path.join(sgis_config.reportsPath, 'GIS_Estimates_TEMPLATE.xlsx'), ()),
     )
     for path, sheets in templates:
