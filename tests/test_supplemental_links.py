@@ -166,6 +166,21 @@ class SupplementalMoveLinkTests(unittest.TestCase):
                 else:
                     save.assert_not_called()
 
+    def test_cancelled_address_prompt_does_not_save_move_or_links(self):
+        original_geometry = self.source.getFeature(self.source_id).geometry()
+        with patch.object(sgis_move.QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes), \
+                patch.object(sgis_move, 'require_clean_postgres_edits'), \
+                patch.object(sgis_move, 'validate_supplemental_source'), \
+                patch.object(sgis_move, 'supplemental_link_connection'), \
+                patch.object(sgis_move, '_move_location_values', return_value=None), \
+                patch.object(sgis_move, 'save_supplemental_links') as save:
+            sgis_move.move_selected_geometry(self.iface, self.source, self.source_id, self.destination)
+        self.assertTrue(self.source.getFeature(self.source_id).geometry().equals(original_geometry))
+        self.assertFalse(self.source.isEditable())
+        save.assert_not_called()
+        self.iface.messageBar.return_value.pushSuccess.assert_not_called()
+        self.iface.messageBar.return_value.pushInfo.assert_called_once()
+
     def test_move_reports_saved_geometry_when_link_update_fails(self):
         with patch.object(sgis_move.QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes), \
                 patch.object(sgis_move.QMessageBox, 'critical') as critical, \

@@ -45,7 +45,7 @@ from ..exporters.sgis_excel_templates import ExcelTemplateError, load_output_tem
 from ..exporters.sgis_outputs import folder_face_details
 from .sgis_output_progress import output_progress
 
-QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0.01 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)
+QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0.05 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)
 QgsMessageLog.logMessage('welcome.', 'sGIS', level=Qgis.Info)
 resetLegend()
 

@@ -86,7 +86,7 @@ Each Python subpackage includes an `__init__.py` package marker.
 
 - `sgis_job_form.py` — Configures the job form and related-contact controls.
 - `sgis_contact_form.py` — Configures the contact form and shared contact fields.
-- `sgis_parcel_form.py` — Configures the parcel form and related-work controls.
+- `sgis_parcel_form.py` — Configures the parcel form: parcel details first, followed by jobs linked through `job_parcels` and supplementals linked through `supplemental_parcels`. Attributes are read-only and standalone dialogs are sized to the available screen.
 - `sgis_supplemental_form.py` — Configures supplemental fields, type-dependent visibility, and dates.
 
 ## Project-facing UI files: `sgis_plugin\gui\UI\`

@@ -1,8 +1,9 @@
 import os
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import (
-    QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
+    QApplication, QDialog, QGridLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
 )
 from qgis.core import (
     Qgis, QgsEditorWidgetSetup, QgsFeatureRequest, QgsMessageLog, QgsProject, QgsVariantUtils,
@@ -60,6 +61,32 @@ def form_open(dialog, layer, feature):
 
     controller = ParcelFormController(target, layer, feature)
     target._sgis_parcel_form_controller = controller
+    window = target.window()
+    if isinstance(window, QDialog) and window.isWindow():
+        QTimer.singleShot(0, lambda: fit_parcel_dialog_to_screen(window))
+
+
+def fit_parcel_dialog_to_screen(window):
+    if sip.isdeleted(window):
+        return
+    handle = window.windowHandle()
+    screen = handle.screen() if handle else QApplication.screenAt(window.frameGeometry().center())
+    if screen is None:
+        screen = QApplication.primaryScreen()
+    if screen is None:
+        QgsMessageLog.logMessage('Cannot determine the screen for the parcel form.', 'sGIS', level=Qgis.Warning)
+        return
+    available = screen.availableGeometry()
+    frame = window.frameGeometry()
+    width = max(1, available.width() - max(0, frame.width() - window.width()))
+    height = max(1, available.height() - max(0, frame.height() - window.height()))
+    window.setMaximumSize(width, height)
+    window.resize(min(width, max(window.width(), int(width * 0.9))),
+                  min(height, max(window.height(), int(height * 0.9))))
+    frame = window.frameGeometry()
+    x = max(available.left(), min(frame.left(), available.right() - frame.width() + 1))
+    y = max(available.top(), min(frame.top(), available.bottom() - frame.height() + 1))
+    window.move(x, y)
 
 
 class ParcelFormController:
@@ -80,6 +107,8 @@ class ParcelFormController:
         self.supps_status = dialog.findChild(QLabel, 'supps_status_label')
         self.open_job_btn = dialog.findChild(QPushButton, 'open_job_btn')
         self.open_supp_btn = dialog.findChild(QPushButton, 'open_supp_btn')
+
+        self.populate_parcel_details()
 
         if self.jobs_table is not None:
             self._setup_table(
@@ -103,6 +132,37 @@ class ParcelFormController:
         self.parcel_gid = self._resolve_parcel_gid()
         self.populate_jobs()
         self.populate_supplementals()
+
+    def populate_parcel_details(self):
+        grid = self.dialog.findChild(QGridLayout, 'parcelDetailsGrid')
+        if grid is None:
+            QgsMessageLog.logMessage('Parcel details grid not found in the configured form.', 'sGIS', level=Qgis.Warning)
+            return
+        feature = self.feature
+        if feature is not None and feature.isValid() and feature.id() >= 0:
+            full_feature = self.layer.getFeature(feature.id())
+            if full_feature.isValid():
+                feature = full_feature
+        count = 0
+        for index, field in enumerate(self.layer.fields()):
+            name = field.name()
+            if name in ('town', 'map_bk_lot'):
+                continue
+            label = QLabel(self.layer.attributeDisplayName(index), self.dialog)
+            label.setToolTip(name)
+            value = QLineEdit(self.dialog)
+            value.setReadOnly(True)
+            value.setMinimumWidth(0)
+            value.setToolTip(name)
+            if feature is not None and feature.isValid() and feature.fields().lookupField(name) >= 0:
+                value.setText(self._txt(feature[name]))
+            row, column = divmod(count, 2)
+            grid.addWidget(label, row, column * 2)
+            grid.addWidget(value, row, column * 2 + 1)
+            count += 1
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        grid.setRowStretch((count + 1) // 2, 1)
 
     @staticmethod
     def _setup_table(table, headers):
@@ -170,6 +230,16 @@ class ParcelFormController:
         matches = QgsProject.instance().mapLayersByName(name)
         return matches[0] if matches and matches[0].isValid() else None
 
+    def _set_related_tab_text(self, tab_name, text):
+        if self.tabs is None:
+            return
+        page = self.tabs.findChild(QWidget, tab_name)
+        index = self.tabs.indexOf(page) if page is not None else -1
+        if index < 0:
+            QgsMessageLog.logMessage('Parcel form tab {} not found.'.format(tab_name), 'sGIS', level=Qgis.Warning)
+            return
+        self.tabs.setTabText(index, text)
+
     def populate_jobs(self):
         if self.jobs_table is None or sip.isdeleted(self.jobs_table):
             return
@@ -205,8 +275,7 @@ class ParcelFormController:
                 self.jobs_status.setText(f'No linked jobs found for parcel gid={self.parcel_gid}.')
             if self.open_job_btn:
                 self.open_job_btn.setEnabled(False)
-            if self.tabs:
-                self.tabs.setTabText(0, 'Related Jobs (0)')
+            self._set_related_tab_text('tab_jobs', 'Related Jobs (0)')
             return
 
         id_list = ', '.join(str(j) for j in job_ids)
@@ -233,9 +302,8 @@ class ParcelFormController:
         if self.jobs_status:
             self.jobs_status.setText(f'{len(jobs)} linked job(s) for parcel gid={self.parcel_gid} — double-click to open')
         if self.open_job_btn:
-            self.open_job_btn.setEnabled(True)
-        if self.tabs:
-            self.tabs.setTabText(0, f'Related Jobs ({len(jobs)})')
+            self.open_job_btn.setEnabled(bool(jobs))
+        self._set_related_tab_text('tab_jobs', f'Related Jobs ({len(jobs)})')
 
     def populate_supplementals(self):
         if self.supps_table is None or sip.isdeleted(self.supps_table):
@@ -272,8 +340,7 @@ class ParcelFormController:
                 self.supps_status.setText(f'No linked supplementals found for parcel gid={self.parcel_gid}.')
             if self.open_supp_btn:
                 self.open_supp_btn.setEnabled(False)
-            if self.tabs:
-                self.tabs.setTabText(1, 'Related Supplementals (0)')
+            self._set_related_tab_text('tab_supplementals', 'Related Supplementals (0)')
             return
 
         id_list = ', '.join(str(s) for s in supp_ids)
@@ -301,9 +368,8 @@ class ParcelFormController:
         if self.supps_status:
             self.supps_status.setText(f'{len(supps)} linked supplemental(s) for parcel gid={self.parcel_gid} — double-click to open')
         if self.open_supp_btn:
-            self.open_supp_btn.setEnabled(True)
-        if self.tabs:
-            self.tabs.setTabText(1, f'Related Supplementals ({len(supps)})')
+            self.open_supp_btn.setEnabled(bool(supps))
+        self._set_related_tab_text('tab_supplementals', f'Related Supplementals ({len(supps)})')
 
     def open_selected_job(self):
         row = self.jobs_table.currentRow()

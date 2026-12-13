@@ -110,3 +110,12 @@ Changes below are listed in the order they were made during this job-creation wo
 ## 100
 - Split the README into a high-level summary and separate changelog, and incremented the plugin version.
 
+## 4.4.0.03
+- Use available destination parcel locus addresses during job and supplemental moves; prompt for an address when none are available, with cancellation before saving.
+
+## 4.4.0.04
+- Show all available parcel attributes in a scrollable, read-only details tab while retaining related-work tabs and fitting standalone forms to the screen.
+
+## 4.4.0.05
+- Fix parcel form tab labels and place parcel identification in the details tab; show linked jobs and supplementals in their respective tabs.
+

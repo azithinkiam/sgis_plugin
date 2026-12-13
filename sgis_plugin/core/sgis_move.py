@@ -4,7 +4,7 @@ from qgis.core import (
     Qgis, QgsCoordinateTransform, QgsCsException, QgsDataSourceUri, QgsFeature, QgsGeometry, QgsMessageLog,
     QgsProject, QgsProviderConnectionException, QgsVariantUtils, QgsVectorLayer, QgsWkbTypes,
 )
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 
 from .sgis_abutters import (
     ensure_abutters_relation, generate_parcel_abutters, job_parcels_layer, parcel_gids,
@@ -13,7 +13,7 @@ from .sgis_abutters import (
 from .sgis_supplemental_links import save_supplemental_links, supplemental_link_connection, validate_supplemental_source
 
 
-def _move_location_values(layer, moved, parcels):
+def _move_location_values(layer, moved, parcels, iface):
     from .sgis_jobs import job_boundary_names, job_centroid_lat_lon, job_measurements
 
     values = job_measurements(moved, layer)
@@ -28,14 +28,33 @@ def _move_location_values(layer, moved, parcels):
         allow_no_match=True, allow_empty_values=True)
     addresses = set()
     for parcel in parcels:
-        if parcel.fields().lookupField('locus_address') < 0:
-            raise RuntimeError('The parcels layer is missing locus_address; the move was not saved.')
-        address = parcel['locus_address']
-        if QgsVariantUtils.isNull(address) or not str(address).strip():
-            raise RuntimeError('Destination parcel {} has no locus_address; the move was not saved.'.format(
-                parcel['gid']))
-        addresses.add(str(address).strip())
-    values['locus_addr'] = ', '.join(sorted(addresses, key=lambda address: (address.casefold(), address)))
+        if parcel.fields().lookupField('locus_address') >= 0:
+            address = parcel['locus_address']
+            if not QgsVariantUtils.isNull(address) and str(address).strip():
+                addresses.add(str(address).strip())
+    if addresses:
+        values['locus_addr'] = ', '.join(sorted(addresses, key=lambda address: (address.casefold(), address)))
+    else:
+        index = layer.fields().lookupField('locus_addr')
+        if index < 0:
+            raise RuntimeError('The {} layer is missing locus_addr.'.format(layer.name()))
+        max_length = layer.fields().at(index).length()
+        while True:
+            address, accepted = QInputDialog.getText(
+                iface.mainWindow(), 'Move Feature',
+                'No destination parcel has a locus address. Enter a locus address:')
+            if not accepted:
+                return None
+            address = address.strip()
+            if not address:
+                QMessageBox.warning(iface.mainWindow(), 'Move Feature',
+                                    'Enter a nonempty locus address, or cancel the move.')
+            elif max_length > 0 and len(address) > max_length:
+                QMessageBox.warning(iface.mainWindow(), 'Move Feature',
+                                    'The address exceeds the locus_addr field length.')
+            else:
+                values['locus_addr'] = address
+                break
     labels = []
     for parcel in sorted(parcels, key=lambda feature: feature.id()):
         if parcel.fields().lookupField('map_bk_lot') < 0 or QgsVariantUtils.isNull(parcel['map_bk_lot']):
@@ -158,7 +177,12 @@ def move_selected_geometry(iface, layer, source_id, destination):
             return
         moved = QgsFeature(source)
         moved.setGeometry(geometry)
-        values = _move_location_values(layer, moved, features)
+        values = _move_location_values(layer, moved, features, iface)
+        if values is None:
+            message = 'Move cancelled; no changes were saved.'
+            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Info)
+            iface.messageBar().pushInfo('Move Feature', message)
+            return
         require_clean_postgres_edits()
         if layer.isEditable() or not layer.startEditing():
             raise RuntimeError('Could not start source-layer editing; save or discard any existing edits.')

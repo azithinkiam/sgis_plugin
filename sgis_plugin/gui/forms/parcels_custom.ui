@@ -130,45 +130,62 @@ QPushButton:pressed {
     <number>14</number>
    </property>
    <item>
-    <widget class="QGroupBox" name="parcelSummaryGroup">
-     <property name="title">
-      <string>Parcel Identification</string>
-     </property>
-     <layout class="QGridLayout" name="parcelGrid">
-      <property name="horizontalSpacing">
-       <number>14</number>
-      </property>
-      <property name="verticalSpacing">
-       <number>8</number>
-      </property>
-      <item row="0" column="0">
-       <widget class="QLabel" name="lbl_town">
-        <property name="text">
-         <string>Town</string>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="1">
-       <widget class="QLineEdit" name="town"/>
-      </item>
-      <item row="0" column="2">
-       <widget class="QLabel" name="lbl_map_bk_lot">
-        <property name="text">
-         <string>Map / Block / Lot</string>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="3">
-       <widget class="QLineEdit" name="map_bk_lot"/>
-      </item>
-     </layout>
-    </widget>
-   </item>
-   <item>
     <widget class="QTabWidget" name="relationsTabWidget">
      <property name="currentIndex">
       <number>0</number>
      </property>
+     <widget class="QWidget" name="tab_parcel_details">
+      <attribute name="title">
+       <string>Parcel Details</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="parcelDetailsLayout">
+       <item>
+        <widget class="QGroupBox" name="parcelSummaryGroup">
+         <property name="title">
+          <string>Parcel Identification</string>
+         </property>
+         <layout class="QGridLayout" name="parcelGrid">
+          <property name="horizontalSpacing">
+           <number>14</number>
+          </property>
+          <property name="verticalSpacing">
+           <number>8</number>
+          </property>
+          <item row="0" column="0">
+           <widget class="QLabel" name="lbl_town">
+            <property name="text">
+             <string>Town</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="town"/>
+          </item>
+          <item row="0" column="2">
+           <widget class="QLabel" name="lbl_map_bk_lot">
+            <property name="text">
+             <string>Map / Block / Lot</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="3">
+           <widget class="QLineEdit" name="map_bk_lot"/>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QScrollArea" name="parcelDetailsScroll">
+         <property name="widgetResizable">
+          <bool>true</bool>
+         </property>
+         <widget class="QWidget" name="parcelDetailsContents">
+          <layout class="QGridLayout" name="parcelDetailsGrid"/>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
      <widget class="QWidget" name="tab_jobs">
       <attribute name="title">
        <string>Related Jobs</string>

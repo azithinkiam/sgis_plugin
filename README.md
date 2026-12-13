@@ -1,10 +1,10 @@
-﻿# surveyorGIS (sgis_plugin v4.4.0.01)
+﻿# surveyorGIS (sgis_plugin v4.4.0.05)
 
 surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, PostgreSQL/PostGIS workflows, mapping, and automated deliverables. It supports parcel and freehand jobs, road and line corridors, supplementals, abutters, custom Qt6 forms, project-folder organization, CAD exports, Excel/PDF packets, and Potree publishing.
 
 ## Key capabilities
 
-- Create and move jobs and supplementals, including parcel, freehand, existing-road, utility, easement, and shared-line workflows.
+- Create and move jobs and supplementals, including parcel, freehand, existing-road, utility, easement, and shared-line workflows. Moves use available destination parcel addresses; if none are available, the user must enter one or cancel before saving.
 - Calculate ESRI:102683 measurements and WGS 84 centroids; resolve town, county, ZIP, locus address, and parcel associations.
 - Generate 35-foot abutter buffers and related job parcels.
 - Export FEMA/MGS CAD layers, Excel/PDF reports, map packets, folder labels, and Potree 3D sites.
