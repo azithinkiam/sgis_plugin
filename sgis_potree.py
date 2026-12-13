@@ -11,6 +11,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from queue import Empty, Queue
+from threading import Lock
 
 from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.core import QgsApplication, QgsProject, QgsMessageLog, Qgis
@@ -46,6 +47,9 @@ def _potree_file_operation(stage, operation, *args, **kwargs):
                              'sGIS', level=Qgis.Info)
     set_output_stage(stage)
     cancel_event = output_cancel_event()
+    copying = operation in (shutil.copy2, shutil.copytree)
+    stats_lock = Lock()
+    stats = {'total': None, 'copied': 0, 'started': None, 'file': ''}
 
     def check_cancelled():
         if cancel_event is not None and cancel_event.is_set():
@@ -53,6 +57,8 @@ def _potree_file_operation(stage, operation, *args, **kwargs):
 
     def copy_file(source, destination):
         check_cancelled()
+        with stats_lock:
+            stats['file'] = os.path.basename(source)
         if os.path.isdir(destination):
             destination = os.path.join(destination, os.path.basename(source))
         if os.path.exists(destination) and os.path.samefile(source, destination):
@@ -69,6 +75,8 @@ def _potree_file_operation(stage, operation, *args, **kwargs):
                         if not chunk:
                             break
                         dst.write(chunk)
+                        with stats_lock:
+                            stats['copied'] += len(chunk)
             shutil.copystat(source, temporary)
             check_cancelled()
             os.replace(temporary, destination)
@@ -80,6 +88,23 @@ def _potree_file_operation(stage, operation, *args, **kwargs):
 
     def perform():
         check_cancelled()
+        if copying:
+            total = 0
+            if operation is shutil.copy2:
+                total = os.path.getsize(args[0])
+            else:
+                def scan_error(error):
+                    raise error
+
+                for root, directories, files in os.walk(args[0], onerror=scan_error, followlinks=True):
+                    check_cancelled()
+                    for filename in files:
+                        check_cancelled()
+                        total += os.path.getsize(os.path.join(root, filename))
+            with stats_lock:
+                stats['total'] = total
+                stats['started'] = time.monotonic()
+            check_cancelled()
         if operation is shutil.copy2:
             result = copy_file(*args, **kwargs)
         elif operation is shutil.copytree:
@@ -100,10 +125,33 @@ def _potree_file_operation(stage, operation, *args, **kwargs):
                 if future.done():
                     result = future.result()
                     break
-                set_output_stage('{} | elapsed {}s'.format(stage, int(time.monotonic() - started)))
+                if copying:
+                    with stats_lock:
+                        snapshot = stats.copy()
+                    total = snapshot['total']
+                    copied = snapshot['copied']
+                    if total is None:
+                        set_output_stage(stage + '\nCalculating copy size...')
+                        continue
+                    elapsed = max(time.monotonic() - snapshot['started'], 0.001)
+                    rate = copied / elapsed
+                    remaining = max(total - copied, 0)
+                    if remaining == 0:
+                        estimate = 'Finalizing'
+                    elif elapsed < 1 or rate == 0:
+                        estimate = 'ETA --:--'
+                    else:
+                        seconds = math.ceil(remaining / rate)
+                        estimate = 'ETA {}:{:02d}'.format(seconds // 60, seconds % 60)
+                    percentage = min(99, int(copied * 100 / total)) if total else 0
+                    set_output_stage('{}\n{:.1f}/{:.1f} MB | {:.1f} MB/s | {}\n{}'.format(
+                        stage, copied / (1024 * 1024), total / (1024 * 1024),
+                        rate / (1024 * 1024), estimate, snapshot['file']), percentage=percentage)
+                else:
+                    set_output_stage('{} | elapsed {}s'.format(stage, int(time.monotonic() - started)))
     message = '{}: finished in {:.1f}s'.format(stage, time.monotonic() - started)
     QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Info)
-    set_output_stage(message)
+    set_output_stage(message, percentage=100 if copying else None)
     check_cancelled()
     return result
 

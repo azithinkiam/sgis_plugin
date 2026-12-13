@@ -31,11 +31,11 @@ class _OutputProgress(QDialog):
         if cancellable:
             self.stage.setMinimumHeight(self.stage.fontMetrics().lineSpacing() * 4)
         layout.addWidget(self.stage)
-        bar = QProgressBar(self)
-        bar.setRange(0, 0)
+        self.bar = QProgressBar(self)
+        self.bar.setRange(0, 0)
         if cancellable:
-            bar.setMinimumHeight(32)
-        layout.addWidget(bar)
+            self.bar.setMinimumHeight(32)
+        layout.addWidget(self.bar)
         self.cancel_button = QPushButton('Cancel', self)
         self.cancel_button.setVisible(cancellable)
         self.cancel_button.clicked.connect(self.reject)
@@ -52,10 +52,15 @@ def output_cancel_event():
     return _active_progress.cancel_event if _active_progress is not None else None
 
 
-def set_output_stage(stage):
+def set_output_stage(stage, percentage=None):
     if _active_progress is not None:
         if not _active_progress.cancel_event.is_set():
             _active_progress.stage.setText(stage)
+            if percentage is None:
+                _active_progress.bar.setRange(0, 0)
+            else:
+                _active_progress.bar.setRange(0, 100)
+                _active_progress.bar.setValue(percentage)
         flags = (QEventLoop.ProcessEventsFlag.AllEvents if _active_progress.cancellable
                  else QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         QApplication.processEvents(flags)
