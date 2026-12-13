@@ -17,6 +17,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/QML")
 sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/360Tools")
 
 from .sgis_abutters import *
+from .sgis_move import move_selected_geometry
 
 if not hasattr(QMessageBox, "Ok"):
     QMessageBox.Ok = QMessageBox.StandardButton.Ok
@@ -449,8 +450,8 @@ class sgis_moveSupp(object):
 
         self.action = QAction("move@Supp", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
-        self.action.trigger()
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
+        self.action.trigger()
 
     def run(self):
 
@@ -520,15 +521,13 @@ class sgis_moveSupp(object):
         resetLegend()
 
     def select_changed(self):
-
+        layer = self.iface.activeLayer()
+        if not isinstance(layer, QgsVectorLayer) or layer.name() != 'supplementals' or not layer.selectedFeatureCount():
+            return
+        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
         try:
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-        except Exception as e:
-            pass
-
-        try:
-            parcel = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = parcel["supp_number"]
+            parcel = layer.selectedFeatures()[0]
+            jobNo = str(parcel["supp_number"])
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Supplemental')
@@ -546,7 +545,6 @@ class sgis_moveSupp(object):
                 self.active()
 
             else:
-                self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
                 QgsMessageLog.logMessage('DEBUG: Supp MOVE cancelled.', 'sGIS', level=Qgis.Info)
                 return
 
@@ -563,24 +561,27 @@ class sgis_moveSupp(object):
         try:
             self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
             self.iface.setActiveLayer(self.vl)
+            if self.vl.selectedFeatureCount() != 1 or self.vl.isEditable():
+                raise RuntimeError('Select exactly one saved supplemental and save or discard its layer edits before moving it.')
+            self.source_layer = self.vl
             self.oldF = self.vl.selectedFeatures()[0]
             self.job_number = self.oldF['supp_number']
-            self.oldSuppType = self.oldF['supp_type']
-            self.oldID = self.oldF['id']
-            self.attrs = self.oldF.attributes()
 
             QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
 
-            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
-            self.iface.setActiveLayer(self.vl)
+            parcels = QgsProject.instance().mapLayersByName('parcels')
+            if len(parcels) != 1 or not isinstance(parcels[0], QgsVectorLayer) or not parcels[0].isValid():
+                raise RuntimeError('Exactly one valid parcels layer is required to select the destination.')
+            self.vl = parcels[0]
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
-                                         'Click OK and select the destination for the moved supplemental.',
+                                         'Click OK and select one or more destination parcels. Only the existing supplemental geometry will change; parcels are not edited.',
                                          QMessageBox.Ok, QMessageBox.Cancel)
 
             if reply == QMessageBox.Ok:
-
+                self.iface.setActiveLayer(self.vl)
+                self.vl.removeSelection()
                 self.iface.mapCanvas().selectionChanged.connect(self.select_dest)
                 self.iface.actionSelectFreehand().trigger()
 
@@ -593,162 +594,12 @@ class sgis_moveSupp(object):
             QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
                                  "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
                                      exc_tb.tb_lineno) + ' ' + str(e))
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
             return
 
-    def select_dest(self): # NEED TO GRAB ALL VARIABLES FROM ORIGINAL JOB
-
-        try:
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
-        except Exception as e:
-            pass
-
-        vLayer = self.iface.activeLayer()
-        feats_count = vLayer.selectedFeatureCount()
-
-        if feats_count != 0:
-            msg = QMessageBox()
-            msg.setWindowTitle('DESTINATION')
-            msg.setText(str(feats_count) + ' feature(s) have been selected. Continue?')
-            edit = msg.addButton('Continue', QMessageBox.AcceptRole)
-            cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-            msg.setDefaultButton(edit)
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
-            msg.exec()
-            msg.deleteLater()
-            QGuiApplication.restoreOverrideCursor()
-
-            if msg.clickedButton() is edit:
-                pass
-
-            else:
-                QgsMessageLog.logMessage('DEBUG: Supp MOVE cancelled.', 'sGIS', level=Qgis.Info)
-                return
-        else:
+    def select_dest(self):
+        destination = self.iface.activeLayer()
+        if not isinstance(destination, QgsVectorLayer) or not destination.selectedFeatureCount():
             return
-
-        try:
-            # QgsMessageLog.logMessage('SELECT DEST ENTERED.', 'sGIS', level=Qgis.Info)
-
-            self.iface.setActiveLayer(self.vl)
-            self.iface.actionCopyFeatures().trigger() # copy from parcels
-            self.fields = self.iface.activeLayer().fields() # grab fields from parcels
-
-            # create tmp layer for merge
-            self.tmpLayer = QgsVectorLayer('MultiPolygon?crs=ESRI:102683', 'tmp_merge', 'memory')
-            QgsProject.instance().addMapLayers([self.tmpLayer])
-            self.iface.actionIdentify().trigger()
-
-            # add fields to tmp layer
-            self.fields = self.iface.activeLayer().fields() # grab fields from parcels
-            self.iface.setActiveLayer(self.tmpLayer)
-            self.iface.actionToggleEditing()
-            self.layerData = self.tmpLayer.dataProvider()
-            self.layerData.addAttributes(self.fields)
-            self.iface.activeLayer().commitChanges()
-
-            self.iface.actionToggleEditing().trigger()
-            self.iface.actionPasteFeatures().trigger()
-            self.iface.mainWindow().findChild(QAction, 'mActionMergeFeatures').trigger()
-            self.iface.activeLayer().commitChanges()
-            self.iface.messageBar().clearWidgets()
-
-            ## PASTED TO TMP_LAYER
-
-            self.iface.setActiveLayer(self.tmpLayer)
-            self.layerData = self.tmpLayer.dataProvider()
-            self.iface.actionToggleEditing().trigger()
-            self.layerData.addAttributes([QgsField("supp_type", QVariant.String)])
-            self.layerData.addAttributes([QgsField("id", QVariant.String)])
-            self.iface.activeLayer().commitChanges()
-
-            feats_count = self.tmpLayer.selectedFeatureCount()
-
-            if feats_count == 0:
-                self.iface.activeLayer().selectAll()
-                self.new_tmp = self.tmpLayer.selectedFeatures()[0]
-            elif feats_count == 1:
-                self.new_tmp = self.tmpLayer.selectedFeatures()[0]
-
-            try:
-                idx = self.layerData.fieldNameIndex('supp_type')
-                self.tmpLayer.startEditing()
-                self.tmpLayer.changeAttributeValue(self.new_tmp.id(), idx, str(self.oldSuppType))
-                idx = self.layerData.fieldNameIndex('id')
-                self.tmpLayer.changeAttributeValue(self.new_tmp.id(), idx, str(self.oldID))
-                self.tmpLayer.commitChanges()
-
-                self.iface.actionCopyFeatures().trigger()
-
-                if self.oldSuppType == 'X':
-                    self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-                else:
-                    self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
-
-                self.iface.setActiveLayer(self.vl)
-                self.iface.actionToggleEditing().trigger()
-                self.iface.actionPasteFeatures().trigger()
-                self.iface.activeLayer().commitChanges()
-
-                self.newF = self.vl.selectedFeatures()[0]
-
-                job_no2 = self.newF['job_number' if self.oldSuppType == 'X' else 'supp_number']
-                lat_lon = self.newF['lat_lon']
-                job_id2 = self.newF['sid']
-
-                ll = len(lat_lon)
-
-                if ll <= 30:
-                    pass
-                else:
-                    lat_lon = formatLL(lat_lon)
-                    self.iface.actionToggleEditing().trigger()
-                    layerData = self.vl.dataProvider()
-                    idx = layerData.fieldNameIndex('lat_lon')
-                    self.vl.changeAttributeValue(self.newF.id(), idx, lat_lon)
-                    self.iface.activeLayer().commitChanges()
-
-                i = 0
-                for a in self.oldF.fields():
-                    if str(self.oldF[a.name()]) == 'NULL':
-                        i = i + 1
-                    else:
-                        if i in (0,2,13,14,79,82,83,84,85,86):
-                            i = i + 1
-                            pass
-                        else:
-                            self.vl.startEditing()
-                            self.vl.changeAttributeValue(self.newF.id(), i, str(self.oldF[a.name()]))
-                            self.vl.commitChanges()
-                            i = i + 1
-
-                # may not reach here but exception ok?
-                status = "The feature has been moved successfully."
-                QMessageBox.information(None, "SUCCESS", str(status))
-
-            except Exception as e:
-                status = "The feature has been moved successfully."
-                QMessageBox.information(None, "SUCCESS*", str(status))
-                pass
-
-            self.oldF_id = self.oldF.id()
-            self.vl.startEditing()
-            self.vl.deleteFeature(self.oldF_id)
-            self.vl.commitChanges()
-
-            self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
-            self.iface.setActiveLayer(self.vl)
-            try:
-                QgsProject.instance().removeMapLayer(self.tmpLayer.id())
-
-            except Exception as e:
-                pass
-
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
-            return
+        self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
+        move_selected_geometry(self.iface, self.source_layer, self.oldF.id(), destination)
 

@@ -1,5 +1,5 @@
 ﻿from builtins import object
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QTimer
 from qgis.PyQt.QtWidgets import QAction, QMenu, QToolBar
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtXml import QDomDocument
@@ -17,6 +17,7 @@ from .sgis_search import *
 from .sgis_utils import *
 from .sgis_dev import *
 from .sgis_job_folder_ui import select_jobs_root
+from .sgis_database import database_log_description, project_database_layer
 from .sgis_printMapTable import close_excel_session, sgis_printMapTable
 from qgis.core import Qgis, QgsMessageLog, QgsProject, QgsMapLayer, QgsReadWriteContext
 
@@ -112,6 +113,11 @@ class sgis_menu(object):
             self.iface.messageBar().pushWarning('Saved Symbology', str(error))
 
     def initGui(self):
+        try:
+            layer = project_database_layer(self.iface.activeLayer())
+            QgsMessageLog.logMessage(database_log_description(layer), 'sGIS', level=Qgis.Info)
+        except RuntimeError as error:
+            QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
         self.restore_saved_output_symbology()
         # Prep
         self.prep_dialog = sgis_prep(self.iface)
@@ -174,6 +180,7 @@ class sgis_menu(object):
         # Utilities menu
         self.util_menu = self.create_menu("util", "&Utilities")
         self.sgis_add_submenu(self.util_menu)
+        self.util_menu.addAction(self.create_action("util", "Plugin Health Check", self.healthCheck))
         self.util_menu.addAction(self.create_action("util", "Set Jobs Root Folder", self.setJobsRoot))
         self.util_menu.addAction(self.create_action("util", "Print &Estimates List", self.printEstimates))
         self.util_menu.addAction(self.create_action("util", "&MOVE Job", self.moveJob))
@@ -202,6 +209,13 @@ class sgis_menu(object):
 
     def setJobsRoot(self):
         select_jobs_root(self.iface)
+
+    def healthCheck(self):
+        from .sgis_health_check import HealthCheckDialog
+
+        dialog = HealthCheckDialog(self.iface)
+        QTimer.singleShot(0, dialog.run_checks)
+        dialog.exec()
 
     def abutters(self):
         self.sgis_abutters = sgis_abutters(self.iface)

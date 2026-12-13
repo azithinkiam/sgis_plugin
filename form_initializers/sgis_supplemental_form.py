@@ -2,7 +2,7 @@ import os
 
 from qgis.core import Qgis, QgsEditorWidgetSetup, QgsMessageLog, QgsVariantUtils
 from qgis.gui import QgsDateTimeEdit
-from qgis.PyQt.QtWidgets import QComboBox, QGridLayout, QLabel, QWidget
+from qgis.PyQt.QtWidgets import QComboBox, QDateTimeEdit, QGridLayout, QLabel, QWidget
 
 
 SUPPLEMENTAL_TYPES = ('D', 'R', 'P', 'H', 'T', 'M', 'O', 'Q', 'K', 'B', 'F')
@@ -133,14 +133,20 @@ def formOpen(dialog, layer, feature):
         type_changed(supp_type.currentIndex())
 
     for name in DATE_FIELDS:
-        date_edit = dialog.findChild(QgsDateTimeEdit, name)
+        widget = dialog.findChild(QWidget, name)
+        date_edit = widget if isinstance(widget, QDateTimeEdit) else (
+            widget.findChild(QDateTimeEdit) if widget is not None else None)
         if date_edit is None:
-            message = 'Supplemental form is missing date widget: {}'.format(name)
+            widget_type = widget.metaObject().className() if widget is not None else 'missing'
+            message = 'Supplemental date field {} has no supported date editor ({}). Reapply configure_supplemental_form.'.format(name, widget_type)
             QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Warning)
             continue
         date_edit.setDisplayFormat('MM/dd/yyyy')
         date_edit.setCalendarPopup(True)
-        date_edit.setToolTip('Enter a date or use the calendar. Use the clear button to remove a date.')
+        tooltip = 'Enter a date or use the calendar.'
+        if isinstance(date_edit, QgsDateTimeEdit):
+            tooltip += ' Use the clear button to remove a date.'
+        date_edit.setToolTip(tooltip)
 
 
 def configure_supplemental_form(layer):
@@ -158,6 +164,7 @@ def configure_supplemental_form(layer):
         raise RuntimeError('Supplemental form not found: {}'.format(ui_path))
     config = layer.editFormConfig()
     config.setUiForm(ui_path)
+    config.setLayout(Qgis.AttributeFormLayout.UiFile)
     config.setInitCodeSource(Qgis.AttributeFormPythonInitCodeSource.File)
     config.setInitFilePath(os.path.abspath(__file__))
     config.setInitFunction('formOpen')

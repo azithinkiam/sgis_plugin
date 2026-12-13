@@ -13,7 +13,6 @@ from functools import partial
 
 import openpyxl
 import processing
-import psycopg2
 import pyperclip
 
 import os
@@ -26,7 +25,6 @@ from win32com import client
 
 from qgis.PyQt.QtCore import QVariant, Qt, QRectF, QSettings
 from qgis.PyQt.QtGui import QIcon, QGuiApplication, QColor
-from qgis.PyQt.QtSql import QSqlDatabase
 from qgis.PyQt.QtWidgets import *
 from openpyxl.styles import Alignment
 from processing.core.Processing import Processing
@@ -43,14 +41,13 @@ from .sgis_jobs import sgis_newLPJob
 
 from .sgis_cad import sgis_exportCAD, sgis_exportDXF
 from .sgis_utils import get_output_job, jobFolders, resetLegend, sgis_bufferOwners
-from .sgis_config import dbServer, dbPort, db, dbUser, dbPass, estimatesPath, reportsPath, wwwURL, wwwRootFolder
+from .sgis_config import estimatesPath, reportsPath, wwwURL, wwwRootFolder
 from .sgis_potree import sgis_ExportPotree
 from .sgis_excel_templates import ExcelTemplateError, load_output_template, save_output_workbook
 from .sgis_outputs import folder_face_details
 from .sgis_output_progress import output_progress
 
 QgsMessageLog.logMessage('surveyorGIS (sGIS) plugin | v4.4.0 | STATUS: loaded successfully...', 'sGIS', level=Qgis.Info)
-QgsMessageLog.logMessage(db + '@' + dbServer + ':' + dbPort,  'sGIS', level=Qgis.Info)
 QgsMessageLog.logMessage('welcome.', 'sGIS', level=Qgis.Info)
 resetLegend()
 

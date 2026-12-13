@@ -1,6 +1,5 @@
 ﻿import os
 import shutil
-import base64
 import datetime
 import json
 import processing
@@ -13,7 +12,6 @@ from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtCore import Qt, QVariant, QTimer
 from qgis.gui import QgsMapToolIdentifyFeature
 
-from .sgis_config import dbPass
 from .sgis_job_folder_ui import jobFolders
 
 if not hasattr(QMessageBox, "Ok"):
@@ -450,69 +448,6 @@ class sgis_deleteFeature(object):
         except Exception as e:
             QgsMessageLog.logMessage('EXCEPTION: ' + str(e), 'sGIS', level=Qgis.Info)
             resetLegend()
-
-
-class sgis_pgTEST(object):
-
-    def __init__(self, iface):
-        self.iface = iface
-
-    def run(self):
-
-        cLayer = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(cLayer)
-        # self.get_credentials(cLayer)
-        conns = self.getConnections()
-        QgsMessageLog.logMessage('conns: ' + str(conns), 'sGIS', level=Qgis.Info)
-        self.getSQL()
-
-        resetLegend()
-
-    def get_credentials(self, lyr):
-        connInfo = QgsDataSourceUri(lyr.dataProvider().dataSourceUri()).connectionInfo()
-        (success, user, passwd) = QgsCredentials.instance().get(connInfo, None, None)
-        # Put the credentials back (for yourself and the provider), as QGIS removes it when you "get" it
-        if success:
-            QgsCredentials.instance().put(connInfo, user, passwd)
-            QgsMessageLog.logMessage('user: ' + str(user) + ' | pass: ' + str(passwd), 'sGIS', level=Qgis.Info)
-
-    def getSQL(self):
-        base64_pw = dbPass
-        base64_bytes = base64_pw.encode('ascii')
-        pw_bytes = base64.b64decode(base64_bytes)
-        pw = pw_bytes.decode('ascii')
-        # QgsMessageLog.logMessage('user: postgres | pass: ' + str(pw), 'sGIS', level=Qgis.Info)
-
-    def getConnections(self):
-        s = QSettings()
-        s.beginGroup("PostgreSQL/connections")
-        currentConnections = s.childGroups()
-        s.endGroup()
-        return currentConnections
-
-    def setConnection(self,conn):
-        s = QSettings()
-        s.beginGroup("PostgreSQL/connections/"+conn)
-        currentKeys = s.childKeys()
-        # print "keys: ", currentKeys
-        QgsMessageLog.logMessage('keys: ' + str(currentKeys), 'sGIS', level=Qgis.Info)
-        PSQLDatabase=s.value("database", "" )
-        PSQLHost=s.value("host", "" )
-        PSQLUsername=s.value("username", "" )
-        PSQLPassword=s.value("password", "" )
-        PSQLPort=s.value("port", "" )
-        PSQLService=s.value("service", "" )
-        s.endGroup()
-        self.db = QSqlDatabase.addDatabase("QPSQL")
-        self.db.setHostName(PSQLHost)
-        self.db.setDatabaseName(PSQLDatabase)
-        self.db.setUserName(PSQLUsername)
-        self.db.setPassword(PSQLPassword)
-        ok = self.db.open()
-        if not ok:
-            error = "Database Error: %s" % self.db.lastError().text()
-        else:
-            error=""
 
 
 class sgis_bufferOwners(object):

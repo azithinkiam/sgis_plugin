@@ -26,6 +26,7 @@ def configure_contact_form(layer):
         raise RuntimeError('Contact form not found: {}'.format(ui_path))
     config = layer.editFormConfig()
     config.setUiForm(ui_path)
+    config.setLayout(Qgis.AttributeFormLayout.UiFile)
     config.setInitCodeSource(Qgis.AttributeFormPythonInitCodeSource.NoSource)
     config.setInitFunction('')
     config.setReadOnly(layer.fields().lookupField('contact_id'), True)

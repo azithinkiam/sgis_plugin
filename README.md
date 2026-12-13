@@ -10,6 +10,16 @@ config.json - org specific config<br>
 - Windows with a locally installed, licensed and activated Microsoft Excel desktop application. Excel must be usable by the Windows account running QGIS; Excel for the web is not sufficient.
 - Excel is required for spreadsheet-to-PDF rendering, including YellowSheet and MapTable. Workbook data is filled with `openpyxl`; PDF conversion runs Excel hidden in an isolated instance to preserve office formatting. LibreOffice is not required or used.
 
+## Database connections
+
+Database access uses QGIS project-layer connections and their authentication settings; `config.json` no longer stores database host, port, name, username or password. On plugin launch, sGIS logs database name and host/port (or service) from the active valid PostgreSQL layer, otherwise the unique valid jobs layer, otherwise the only valid PostgreSQL layer. If no unambiguous connection exists, it logs a warning rather than guessing. Passwords, usernames, authentication IDs and full connection strings are not logged. The unused root database-test utility has been removed; archived legacy code is not supported by the current configuration.
+
+## Plugin health check
+
+Use **surveyorGIS > Utilities > Plugin Health Check** for a read-only report of core layers/fields, active filters/edits, custom form configuration, jobs/report/estimate folders, form/style resources, Excel template worksheets, GDAL availability and Excel COM registration. The QGIS database connection (selected as described above) is probed with a read-only `SELECT 1` through the PostgreSQL provider, retaining QGIS authentication. Provider connection timeouts apply; credentials and connection errors are omitted from the report. **Run Checks** refreshes results; **Copy Report** copies them for troubleshooting. Review paths before sharing reports.
+
+Checks do not repair forms, run migrations, change layers or files, launch Excel, or inspect Potree. Folder existence is not proof of write permission; database connectivity does not verify table permissions, project-layer connections or record integrity. Optional workflow dependencies may appear as warnings. Database/network checks can briefly block the dialog.
+
 ## CAD outputs
 
 Both CAD exporters query vector features behind the map services; the displayed image layers do not need to be loaded. FEMA zones come from `https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28`: the A/AE option includes A-family zones (`FLD_ZONE LIKE 'A%'`), and VE includes `FLD_ZONE = 'VE'`. LiMWA lines are not part of either zone export. HAT comes from `https://services1.arcgis.com/RbMX0mRVOFNTdLzd/ArcGIS/rest/services/MGS_Highest_Astronomical_Tide/FeatureServer/0`. Internet access is required; service failures stop the export and are logged.
@@ -19,6 +29,10 @@ CAD generation displays a busy progress window with stage labels. The sGIS log r
 Merged CAD output uses a fresh AutoCAD 2013 DXF document in US survey feet, with geometry-derived drawing extents and an initial view centered on the output. Source and merged drawings are audited; a staged final file is reopened and its entity count checked before replacing the destination. Failed validation leaves any previous final file and intermediate DXFs intact. Audit repairs and errors are logged.
 
 Queries are restricted to the buffered export area, then clipped using the existing workflow; no additional viewport filter is applied. Flood polygons become CAD boundary lines; HAT remains linework. CAD linework is exported in 2D to avoid missing-elevation sentinel values becoming invalid DXF coordinates. Components with no intersecting features are skipped and logged, leaving older files unchanged; only current nonempty components are merged. Nonfinite merged extents stop publication. DXF conversion exports only the supported `Layer` attribute for CAD layer names; service fields such as `GFID` are excluded without skipping geometry. Existing output filenames are retained, including `hat2015.dxf` for compatibility (its data now comes from the current HAT service). Contours are temporarily disabled. Parcels, roads and slope layers are required only when their respective options are checked. Choose at least one enabled output.
+
+## Moving jobs and supplementals
+
+**Utilities > MOVE Job / MOVE Supplemental** replaces only the existing record's geometry with the combined geometry of one or more selected destination parcels, using parcel selection like new job creation. Only the existing job or supplemental is updated in its own layer; parcel records are read only and are never edited. Destination geometry is transformed to the source layer's CRS and validated before saving through QGIS's existing layer connection. IDs, numbers, attributes, contacts and other links are retained; no direct SQL, replacement records, clipboard paste or temporary layers are used. Save or discard source-layer edits first. Location/address/measurement fields, parcel associations and abutters are not recalculated; review these after a move. Failed commits leave edits staged for review or discard rather than reporting success.
 
 ## Job creation
 

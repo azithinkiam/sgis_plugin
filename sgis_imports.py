@@ -10,7 +10,6 @@ from functools import partial
 
 import openpyxl
 import processing
-import psycopg2
 import pyperclip
 
 import os
@@ -21,7 +20,6 @@ from win32com import client
 
 from qgis.PyQt.QtCore import QVariant, Qt, QRectF, QSettings
 from qgis.PyQt.QtGui import QIcon, QGuiApplication, QColor
-from qgis.PyQt.QtSql import QSqlDatabase
 from qgis.PyQt.QtWidgets import *
 from openpyxl.styles import Alignment
 from processing.core.Processing import Processing

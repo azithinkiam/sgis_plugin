@@ -7,21 +7,19 @@ from datetime import datetime
 from functools import wraps
 from time import perf_counter
 import processing
-import psycopg2
 import os
 
 from win32com import client
 
 from qgis.PyQt.QtCore import QVariant, Qt, QTimer
 from qgis.PyQt.QtGui import QIcon, QGuiApplication
-from qgis.PyQt.QtSql import QSqlDatabase
 from qgis.PyQt.QtWidgets import *
 
 from processing.core.Processing import Processing
 from qgis.gui import QgsFileWidget
 from qgis.core import *
 
-from .sgis_config import dbServer, dbPort, db, dbUser
+from .sgis_move import move_selected_geometry
 from .sgis_utils import resetLegend
 from .sgis_output_progress import output_progress, set_output_stage
 from .form_initializers.sgis_supplemental_form import SUPPLEMENTAL_TYPES, configure_supplemental_form
@@ -2444,8 +2442,8 @@ class sgis_moveJob(object):
 
         self.action = QAction("moveJob", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
-        self.action.trigger()
         self.iface.mapCanvas().selectionChanged.connect(self.select_changed)
+        self.action.trigger()
 
     def run(self):
 
@@ -2518,15 +2516,13 @@ class sgis_moveJob(object):
         resetLegend()
 
     def select_changed(self):
-
+        layer = self.iface.activeLayer()
+        if not isinstance(layer, QgsVectorLayer) or layer.name() != 'jobs' or not layer.selectedFeatureCount():
+            return
+        self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
         try:
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
-        except Exception as e:
-            pass
-
-        try:
-            job = self.iface.activeLayer().selectedFeatures()[0]
-            jobNo = job["job_number"]
+            job = layer.selectedFeatures()[0]
+            jobNo = str(job["job_number"])
 
             msg = QMessageBox()
             msg.setWindowTitle('SOURCE Job')
@@ -2544,7 +2540,6 @@ class sgis_moveJob(object):
                 self.active()
 
             else:
-                self.iface.mapCanvas().selectionChanged.disconnect(self.select_changed)
                 QgsMessageLog.logMessage('DEBUG: Job MOVE cancelled.', 'sGIS', level=Qgis.Info)
                 return
 
@@ -2561,210 +2556,32 @@ class sgis_moveJob(object):
         try:
             self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
             self.iface.setActiveLayer(self.vl)
+            if self.vl.selectedFeatureCount() != 1 or self.vl.isEditable():
+                raise RuntimeError('Select exactly one saved job and save or discard jobs edits before moving it.')
+            self.source_layer = self.vl
             self.oldF = self.vl.selectedFeatures()[0]
             self.job_number = self.oldF['job_number']
-            self.featureType = self.oldF['object_type']
-            self.attrs = self.oldF.attributes()
 
             QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
             QGuiApplication.restoreOverrideCursor()
             QgsMessageLog.logMessage('SOURCE: ' + self.job_number + ' has been selected.', 'sGIS', level=Qgis.Info)
 
-            self.vl = QgsProject.instance().mapLayersByName('parcels')[0]
-            self.iface.setActiveLayer(self.vl)
+            parcels = QgsProject.instance().mapLayersByName('parcels')
+            if len(parcels) != 1 or not isinstance(parcels[0], QgsVectorLayer) or not parcels[0].isValid():
+                raise RuntimeError('Exactly one valid parcels layer is required to select the destination.')
+            self.vl = parcels[0]
 
             reply = QMessageBox.question(self.iface.mainWindow(), 'DESTINATION:',
-                                         'Click OK and select the destination for the moved job.',
+                                         'Click OK and select one or more destination parcels. Only the existing job geometry will change; parcels are not edited.',
                                          QMessageBox.StandardButton.Ok, QMessageBox.StandardButton.Cancel)
 
             if reply == QMessageBox.StandardButton.Ok:
-
+                self.iface.setActiveLayer(self.vl)
+                self.vl.removeSelection()
                 self.iface.mapCanvas().selectionChanged.connect(self.select_dest)
                 self.iface.actionSelectFreehand().trigger()
-
             else:
                 QgsMessageLog.logMessage('DEBUG: Job MOVE cancelled.', 'sGIS', level=Qgis.Info)
-                self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
-
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
-            return
-
-    def select_dest(self): # NEED TO GRAB ALL VARIABLES FROM ORIGINAL JOB
-
-        try:
-            self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
-        except Exception as e:
-            pass
-
-        vLayer = self.iface.activeLayer()
-        feats_count = vLayer.selectedFeatureCount()
-
-        if feats_count != 0:
-            msg = QMessageBox()
-            msg.setWindowTitle('DESTINATION')
-            msg.setText(str(feats_count) + ' feature(s) have been selected. Continue?')
-            edit = msg.addButton('Continue', QMessageBox.AcceptRole)
-            cancel = msg.addButton('Cancel', QMessageBox.RejectRole)
-            msg.setDefaultButton(edit)
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
-            msg.exec()
-            msg.deleteLater()
-            QGuiApplication.restoreOverrideCursor()
-
-            if msg.clickedButton() is edit:
-                pass
-
-            else:
-                QgsMessageLog.logMessage('DEBUG: Job MOVE cancelled.', 'sGIS', level=Qgis.Info)
-                return
-        else:
-            return
-
-        try:
-            QgsMessageLog.logMessage('SELECT DEST ENTERED.', 'sGIS', level=Qgis.Info)
-            passwd = getSQL()
-            try:
-                connection = psycopg2.connect(user=dbUser,
-                                              password=passwd,
-                                              host=dbServer,
-                                              port=dbPort,
-                                              database=db)
-
-                cursor = connection.cursor()
-
-                QgsMessageLog.logMessage('Moving a job without resetting the database sequence.',
-                                         'sGIS', level=Qgis.Info)
-
-            except (Exception, psycopg2.Error) as error:
-                QgsMessageLog.logMessage('PostgreSQL ERROR: ' + str(error), 'sGIS', level=Qgis.Info)
-
-            finally:
-                # closing database connection.
-                if (connection):
-                    cursor.close()
-                    connection.close()
-                    # print("PostgreSQL connection is closed")
-
-            self.iface.actionCopyFeatures().trigger()
-            self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-            self.iface.setActiveLayer(self.vl)
-            if self.vl.isEditable() or not self.vl.startEditing():
-                raise RuntimeError('Save or discard existing jobs edits before moving a job.')
-            self.iface.actionPasteFeatures().trigger()
-            self.iface.mainWindow().findChild(QAction, 'mActionMergeFeatures').trigger()
-            added = list(self.vl.editBuffer().addedFeatures())
-            if len(added) != 1:
-                raise RuntimeError('Expected one destination feature after merging; review or discard jobs edits.')
-            self.vl.selectByIds(added)
-            if not self.vl.commitChanges():
-                raise RuntimeError('Could not save the destination feature: ' + '; '.join(self.vl.commitErrors()))
-            saved = self.vl.selectedFeatures()
-            if len(saved) != 1:
-                raise RuntimeError('The destination feature was saved but could not be identified.')
-            self.newF = saved[0]
-            self.iface.messageBar().clearWidgets()
-
-            job_no2 = self.newF['job_number']
-            lat_lon = self.newF['lat_lon']
-            job_id2 = self.newF['job_id']
-
-            try:
-              ll = len(lat_lon)
-
-              if ll <= 30:
-                  pass
-              else:
-                  lat_lon = formatLL(lat_lon)
-                  self.iface.actionToggleEditing().trigger()
-                  layerData = self.vl.dataProvider()
-                  idx = layerData.fieldNameIndex('lat_lon')
-                  self.vl.changeAttributeValue(self.newF.id(), idx, lat_lon)
-                  self.iface.activeLayer().commitChanges()
-            except Exception as e:
-                pass
-                
-            i = 0
-            for a in self.oldF.fields():
-                if str(self.oldF[a.name()]) == 'NULL':
-                    i = i + 1
-                    pass
-                else:
-                    if i in (0,2,13,14,79,82,83,84,85,86):
-                        i = i + 1
-                        pass
-                    else:
-                        self.vl.startEditing()
-                        self.vl.changeAttributeValue(self.newF.id(), i, str(self.oldF[a.name()]))
-                        self.vl.commitChanges()
-                        i = i + 1
-            try:
-
-                job_database_id = self.oldF['job_id']
-                job_number = self.oldF['job_number']
-                self.job_id = self.oldF.id()
-                self.vl = QgsProject.instance().mapLayersByName('contacts')[0]
-                self.iface.setActiveLayer(self.vl)
-                dataProvider = self.vl.dataProvider()
-                self.vl.setSubsetString("jobs_id = '{}' ".format(job_database_id))
-
-                self.iface.activeLayer().selectAll()
-
-                for c in self.vl.selectedFeatures():
-                    self.iface.actionToggleEditing().trigger()
-                    idx = dataProvider.fieldNameIndex('jobs_id')
-                    self.vl.changeAttributeValue(c.id(), idx, job_id2)
-                    self.vl.updateFields()
-                    self.iface.activeLayer().commitChanges()
-
-                self.vl.setSubsetString('cid > 1')
-
-            except Exception as e:
-                exc_type, exc_obj, exc_tb = sys.exc_info()
-                fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-                QMessageBox.critical(self.iface.mainWindow(), "CONTACTS EXCEPTION",
-                                     "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                         exc_tb.tb_lineno) + ' ' + str(e))
-                return
-
-            self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-            self.iface.setActiveLayer(self.vl)
-            passwd = getSQL()
-            try:
-                connection = psycopg2.connect(user=dbUser,
-                                              password=passwd,
-                                              host=dbServer,
-                                              port=dbPort,
-                                              database=db)
-
-                cursor = connection.cursor()
-
-                cursor.execute('DELETE FROM abutters WHERE referrerj = %s', (job_number,))
-                connection.commit()
-
-            except (Exception, psycopg2.Error) as error:
-                QgsMessageLog.logMessage('PostgreSQL ERROR: ' + str(error), 'sGIS', level=Qgis.Info)
-
-            finally:
-                # closing database connection.
-                if (connection):
-                    cursor.close()
-                    connection.close()
-
-            self.abutters_dialog = sgis_abutters(self.iface)
-            self.abutters_dialog.run()
-
-            self.vl.startEditing()
-            self.vl.deleteFeature(self.job_id)
-            self.vl.commitChanges()
-
-            status = "The feature has been moved successfully."
-            QMessageBox.information(None, "SUCCESS", str(status))
 
         except Exception as e:
             exc_type, exc_obj, exc_tb = sys.exc_info()
@@ -2773,5 +2590,12 @@ class sgis_moveJob(object):
                                  "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
                                      exc_tb.tb_lineno) + ' ' + str(e))
             return
+
+    def select_dest(self):
+        destination = self.iface.activeLayer()
+        if not isinstance(destination, QgsVectorLayer) or not destination.selectedFeatureCount():
+            return
+        self.iface.mapCanvas().selectionChanged.disconnect(self.select_dest)
+        move_selected_geometry(self.iface, self.source_layer, self.oldF.id(), destination)
 
 
