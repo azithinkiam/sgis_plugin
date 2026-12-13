@@ -1,9 +1,12 @@
-sgis_plugin — Complete Proposed Repository Structure
+# `sgis_plugin` — Proposed Repository Structure (v4.4.0)
 
+This document outlines the proposed modular repository structure for **surveyorGIS (`sgis_plugin`)**, separating runtime QGIS 4.4.0 plugin code from repository-level documentation, SQL migrations, automated tests, and legacy archives.
 
-Full File-by-File Directory Tree
+---
 
-text
+## Complete Directory Tree
+
+```text
 sgis_plugin/
 ├── .github/
 │   └── workflows/
@@ -51,7 +54,7 @@ sgis_plugin/
 │   │   │   ├── sgis_potree_form.ui           # Potree export options dialog
 │   │   │   ├── sgis_supp_pre_form.ui         # Supplemental pre-creation type selector
 │   │   │   └── supplemental_custom.ui        # Dark 2-tab supplemental form
-│   │   ├── icons/                            # Toolbar & menu icons (21 active assets; drop Thumbs.db)
+│   │   ├── icons/                            # Toolbar & menu icons (21 active assets)
 │   │   │   ├── buffers.svg
 │   │   │   ├── create.png
 │   │   │   ├── create.svg
@@ -175,11 +178,15 @@ sgis_plugin/
 ├── .gitignore                                # Add Thumbs.db, config.json, __pycache__, dist/
 ├── LICENSE.txt
 └── README.md
-Use code with caution.
+```
 
-Key Cleanup & Migration Notes
+---
 
-• Consolidate modules/ into gui/: modules/ currently holds only __init__.py and sgis_job_search.py; moving sgis_job_search.py into sgis_plugin/gui/ eliminates a single-file directory.
-• Consolidate Templates: Moves root GIS_templates.xlsx into sgis_plugin/resources/templates/ alongside folder_face.xlsx and folder_label.xlsx.
-• Untrack Windows Metadata & Local Config: Remove icons/Thumbs.db from Git tracking (git rm --cached icons/Thumbs.db) and rename tracked config.json to config.example.json so local paths aren't overwritten on pull.
-• Preserve Compatibility Paths: Keeping UI/ inside sgis_plugin/gui/UI/ (or via path resolution helpers) ensures saved .qgs/.qgz projects referencing UI/jobs_custom.ui and UI/supplemental_custom.ui continue opening without breaking.
+## Module Responsibilities
+
+| Subpackage / Directory | Purpose & Scope |
+| :--- | :--- |
+| **`sgis_plugin/core/`** | Database connection resolution (`sgis_database.py`), CRS/geometry utilities (`ESRI:102683` / `WGS84`), job and supplemental creation, geometry-only moves, 35-foot abutter buffer generation, and `<root>\20YY\<job_number>` folder scaffolding. |
+| **`sgis_plugin/exporters/`** | Deliverable generation: FEMA NFHL / MGS HAT AutoCAD 2013 DXF exports (`sgis_cad.py`), `openpyxl` workbook population, isolated hidden Excel COM PDF rendering, `MapView`, `SiteMap`, `YellowSheet`, `MapTable`, and `PotreeConverter.exe` publishing. |
+| **`sgis_plugin/gui/`** | PyQt6 dialogs, custom Qt Designer attribute forms (`forms/`), form controllers (`form_initializers/`), print/standard symbology (`QML/`), toolbar icons, and backwards-compatible `UI/` form paths. |
+| **`sgis_plugin/resources/`** | Runtime non-Python assets, including consolidated Excel templates (`GIS_templates.xlsx`, `folder_face.xlsx`, `folder_label.xlsx`) and `360Tools/coords.cmd`. |
