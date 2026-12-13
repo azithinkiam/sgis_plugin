@@ -1,3 +1,33 @@
+# `sgis_plugin` — Recommended Improvements Roadmap (v4.4.0+)
+
+Because geometry edits are handled exclusively through controlled plugin workflows (creation, import, and `MOVE Job` / `MOVE Supplemental`), spatial measurements (`area`, `perimeter`, and `lat_lon`) remain cleanly centralized in Python (`ESRI:102683` and `WGS84`). The highest-value improvements focus on **relational parity, database integrity, batch reliability, and code cleanup**:
+
+---
+
+## 1. Relational Parity (`supplemental_parcels` & `supplemental_lines`)
+* **Add `public.supplemental_parcels`:** Mirror `public.job_parcels` with a composite primary key `(supplemental_id, parcel_id)` referencing `supplementals(sid)` and `parcels(gid)` so parcel-based supplementals record their source parcels and display 1-to-many links directly on the `parcels` attribute form in QGIS.
+* **Add `public.supplemental_lines`:** Mirror `public.job_lines` with `(supplemental_id, line_id)` referencing `supplementals(sid)` and `line_features(id)` so shared road, utility, and easement corridors retain full relational traceability.
+
+## 2. Database Constraint Hardening
+* **Prevent Duplicate Manual Abutters:** Add `UNIQUE NULLS NOT DISTINCT (job_id, parcel_id)` (PostgreSQL 15+) or a partial unique index on `public.abutters` to prevent duplicate abutter records when `parcel_id IS NULL`.
+* **Enforce Linked Folder Contacts:** Add a composite foreign key `(job_id, folder_contact_id)` referencing `public.job_contacts(job_id, contact_id)` so a job's folder contact cannot drift from its linked job contacts.
+* **Geometry Validity Checks:** Add `CHECK (geom IS NOT NULL AND ST_IsValid(geom) AND NOT ST_IsEmpty(geom))` constraints on `jobs`, `supplementals`, `parcels`, and `abutters` (matching `line_features`) to catch invalid geometries at save time before downstream buffers or CAD exports run.
+
+## 3. Pre-Flight Validation for Batch Outputs & Moves
+* **Upfront Batch Checks:** Run a fast pre-flight validation check before **Generate ALL Outputs** and **MOVE Job / MOVE Supplemental** to verify:
+  * Core layers (`jobs`, `supplementals`, `parcels`, `abutters`, `contacts`, `job_contacts`) have no active filters or unsaved edit sessions.
+  * Exactly one `is_client = true` contact and a valid linked `folder_contact_id` are assigned.
+  * Target `<root>\20YY\<job_number>` folders exist or are writable before launching Excel COM or staging database updates.
+
+## 4. Non-Blocking `QgsTask` Workers for Network Calls
+* **Background REST & Health Checks:** Move live ArcGIS REST queries (FEMA NFHL and MGS HAT services in `sgis_cad.py`) and read-only network/database probes (`sgis_health_check.py`) onto `QgsTask` background workers, keeping `QgsVectorLayer` and PyQt6 UI updates on the main thread so QGIS stays responsive during slow network timeouts.
+
+## 5. Module, Style & Packaging Cleanup
+* **Rename Temporary Module Names:** Move `setup_supplementals_layer()` out of `sgis_supplemental_sample.py` into a permanent module path (e.g., `form_initializers/sgis_supplemental_setup.py`).
+* **Update Legacy Styles:** Update `QML\supps_std.qml` to match the current `supp_number` and `zipcode` schema so reapplying styles never reverts field layouts.
+* **Automate Release ZIP Builds:** Add `scripts/build_zip.py` (and untrack `icons/Thumbs.db` and local `config.json`) to produce clean, reproducible QGIS-installable `.zip` archives excluding `legacy/`, `tests/`, and `sql/`.
+
+
 # `sgis_plugin` — Proposed Repository Structure (v4.4.0)
 
 This document outlines the proposed modular repository structure for **surveyorGIS (`sgis_plugin`)**, separating runtime QGIS 4.4.0 plugin code from repository-level documentation, SQL migrations, automated tests, and legacy archives.
