@@ -2,7 +2,7 @@
 name=surveyorGIS
 qgisMinimumVersion=4.0
 qgisMaximumVersion=4.99
-version=4.4.0
+version=4.4.0.00
 description=Integrated PostgreSQL/PostGIS job management, abutter analysis, CAD/PDF output, and 3D publishing suite for Maine land surveyors.
 about=surveyorGIS (sgis_plugin) streamlines land surveying workflows in QGIS 4.4.0 by linking a centralized PostgreSQL/PostGIS database with Maine GIS datasets (METWP24P, NG911 Roads, and NG911 Addresses). It automates parcel, freehand, and 35-foot corridor job/supplemental creation, US survey feet (ESRI:102683) area and perimeter math, WGS 84 centroids, 35-foot buffer abutters, custom Qt6 forms, project folder scaffolding, audited AutoCAD 2013 DXF exports (FEMA NFHL and MGS HAT), Excel COM PDF packets (YellowSheet, MapTable, MapView, SiteMap), folder labels, and Potree 3D web publishing.
 author=azithinkiam
