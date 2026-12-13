@@ -1,9 +1,54 @@
-surveyorGIS (sGIS)<br>
-v4.4.0 <br>
-<hr>
-sanitized - all references to BRS removed<br>
-config.json - org specific config<br>
---
+# surveyorGIS (`sgis_plugin` v4.4.0)
+
+**surveyorGIS (`sgis_plugin` v4.4.0)** is an integrated QGIS desktop extension that centralizes land surveying project management, mapping, and deliverable production into a single automated workflow. Built on a centralized PostgreSQL/PostGIS database and connected to Maine statewide GIS data, it guides survey teams from initial job intake through final field and client deliverables—automatically tracking client contacts, calculating property measurements, identifying neighboring abutters, and organizing standardized project folders. With one-click export tools, the software eliminates repetitive manual drafting and data entry by generating ready-to-use AutoCAD drawings (complete with FEMA flood zones and tidal boundaries), formatted Excel-to-PDF job sheets, map packets, physical folder labels, and interactive 3D web point clouds.
+
+---
+
+## Technical Architecture & Capabilities
+
+Built for **QGIS 4.4.0** (Qt6 / Python 3.12) and tailored to Maine cadastral and infrastructure layers, `sgis_plugin` combines spatial analysis with automated document and CAD generation:
+
+* **Spatial Job & Supplemental Workflows:** Supports parcel-based, freehand, existing-road, and shared-line (`35ft` corridor) creation with automatic US survey feet (`ESRI:102683`) area/perimeter math, WGS 84 centroid calculation, municipal/ZIP assignment, and 35-foot buffer abutter generation.
+* **Custom Qt6 Forms & Search:** Provides dark-themed multi-tab Qt Designer forms for jobs, contacts, and supplementals alongside a dedicated cross-table search tool (`jobs` and `job_contacts`).
+* **Automated Deliverables:**
+  * **CAD:** Queries live FEMA NFHL flood zones and Maine Geological Survey Highest Astronomical Tide (HAT) services to produce audited AutoCAD 2013 DXF drawings.
+  * **Office & Print Packets:** Populates `openpyxl` templates and uses an isolated hidden Microsoft Excel COM session to render `YellowSheet`, `MapTable`, `MapView & Contacts`, `SiteMap`, and physical folder labels.
+  * **3D Web Publishing:** Automates `PotreeConverter.exe` point-cloud generation and publishes interactive web viewers with 360° panoramas.
+
+---
+
+## Requirements & Database Connections
+
+* **Platform & Office:** Requires Windows with a locally installed, licensed, and activated desktop version of Microsoft Excel accessible to the active Windows user account (Excel for the web and LibreOffice are not supported).
+* **Authentication:** Database access relies on active QGIS project-layer PostgreSQL connections and QGIS authentication configurations (`authcfg`) rather than storing credentials in `config.json`.
+* **Diagnostics:** Run **surveyorGIS > Utilities > Plugin Health Check** for a read-only audit of core layers, fields, custom forms, folders, templates, GDAL, Excel COM registration, and database connectivity (`SELECT 1`).
+
+---
+
+## Core Workflows & Outputs
+
+* **Job & Supplemental Creation:**
+  * Supports multi-parcel selection (automatically unioning geometries and concatenating `map_bk_lot`), freehand polygons, 35-foot existing-road corridors, and reusable shared road/utility/easement lines (`public.line_features` and `public.job_lines`).
+  * Calculates area in acres (43,560 sq. US survey feet/acre) and perimeter in linear US survey feet (`ESRI:102683`), WGS 84 DMS centroids, and Maine town/county/ZIP attributes.
+  * Automatically generates 35-foot parcel buffer abutters (`public.abutters`) and records source parcel links (`public.job_parcels`).
+* **Moving Jobs & Supplementals:**
+  * **Utilities > MOVE Job / MOVE Supplemental** relocates existing records onto selected destination parcels, recalculating geometry, measurements, location attributes, parcel associations, and job abutters in staged steps.
+* **Project Folders & Print Deliverables:**
+  * Scaffolds `<root>\20YY\<job_number>` folders (`Job_Info`, `GIS`, `dwg`, `From_Others`, `prints`, `research`, `survey\360Pano`).
+  * Generates `MapView` (merged two-page PDF with dated Contacts sheet), `SiteMap`, `MapTable`, `YellowSheet`, `Folder Face` (`templates\folder_face.xlsx`), and 7-up `Folder Label` (`templates\folder_label.xlsx`) outputs.
+* **CAD & Potree Exports:**
+  * Exports audited 2D AutoCAD 2013 DXF drawings in US survey feet from buffered queries against FEMA NFHL (`MapServer/28`) and MGS HAT (`FeatureServer/0`).
+  * Runs `PotreeConverter.exe` with live progress tracking and chunked file transfer to publish point clouds and 360° panoramas to `wwwRootFolder`.
+
+---
+
+## File Organization & Maintenance
+
+* **Active UI & Controllers:** Current custom forms reside in `forms/` (`jobs_custom.ui`, `supplemental_custom.ui`, `contacts_custom.ui`) with PyQt6 controllers in `form_initializers/` and search dialogs in `modules/`.
+* **SQL Migrations:** Versioned schema scripts are maintained in `sql/` (including folder-label fields, YellowSheet fields, supplemental ZIP restoration, shared line tables, and trigger updates).
+* **Legacy Archives:** Pre-v4.4 forms, initializers, backups, and snippets are preserved under `legacy/` for reference and excluded from active runtime loading.
+
+> *For full operational rules, console setup commands, and the 97-entry development changelog, see the sections below in `README.md`.*
 
 ## Requirements
 
