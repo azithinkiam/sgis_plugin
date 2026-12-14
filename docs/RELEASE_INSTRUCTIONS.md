@@ -66,16 +66,20 @@ Complete these requirements on each target machine before installing the plugin 
 * **PotreeConverter (Optional — required for 3D web exports):** Place `PotreeConverter.exe` in the QGIS installation's `bin\converter\` or `bin\` directory, or configure its path in `config.json`.
 
 ### 2. Python Dependencies in QGIS
-Open **OSGeo4W Shell** (installed with QGIS) and install required third-party Python packages (`openpyxl`, `pywin32`, `ezdxf` if used by CAD routines):
+Open the **OSGeo4W Shell** for the QGIS installation, change to the repository root, and verify that `python` is the interpreter used by QGIS before installing:
 
 ```bat
-python -m pip install --upgrade openpyxl pywin32
+python -c "import sys; print(sys.executable)"
+python -m pip install -r requirements.txt
 ```
 
-Verify the packages load cleanly inside the QGIS Python Console:
+Compare the executable with `import sys; print(sys.executable)` in the QGIS Python Console. QGIS, its Qt bindings, and Processing come from the QGIS installation, not this requirements file. `setuptools` provides `distutils` for the plugin's existing imports on Python 3.12. Packages are not version-pinned; validate updates in the target QGIS environment before deployment. An installed desktop Excel application remains necessary for COM-based PDF output.
+
+Verify the imports inside the QGIS Python Console:
 
 ```python
-import openpyxl, win32com.client
+import ezdxf, openpyxl, pypdf, pyperclip, win32com.client, distutils
+from qgis import core, processing
 print("Dependencies OK")
 ```
 

@@ -1,0 +1,10 @@
+# Third-party Python packages imported by the plugin.
+# Install using the Python interpreter bundled with QGIS on Windows.
+# QGIS, its Qt bindings and Processing are supplied by the QGIS installation.
+ezdxf
+openpyxl
+pypdf
+pyperclip
+pywin32; sys_platform == "win32"
+# Provides distutils for imports used by the plugin on Python 3.12.
+setuptools

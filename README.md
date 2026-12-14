@@ -21,6 +21,8 @@ surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, Postgr
 
 Database credentials are not stored in plugin configuration. Copy `sgis_plugin/config.example.json` to `sgis_plugin/config.json` and set only local organization, folder, URL, and tool paths.
 
+Install Python dependencies with `python -m pip install -r requirements.txt` using the QGIS Python environment; see the [release instructions](docs/RELEASE_INSTRUCTIONS.md) for interpreter verification and non-Python prerequisites.
+
 ## Repository layout
 
 - `sgis_plugin/core/`: spatial workflows, database access, jobs, supplementals, moves, and geometry utilities.
