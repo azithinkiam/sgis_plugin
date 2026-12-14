@@ -1023,36 +1023,6 @@ class sgis_printMapView(object):
 
         return width, height
 
-    def reset(self):
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/jobs.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/jobs_init.py'
-        form_config = self.iface.activeLayer().editFormConfig()
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('plans')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/plans.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/plans_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('contacts')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/contacts.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/contacts_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-
 
 class sgis_printSiteMap(object):
 
@@ -1190,36 +1160,6 @@ class sgis_printSiteMap(object):
         height = longSide
 
         return width, height
-
-    def reset(self):
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/jobs.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/jobs_init.py'
-        form_config = self.iface.activeLayer().editFormConfig()
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('plans')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/plans.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/plans_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('contacts')[0]
-        self.iface.setActiveLayer(self.vl)
-        jform = os.path.dirname(os.path.realpath(__file__)) + '/forms/contacts.ui'
-        jpy = os.path.dirname(os.path.realpath(__file__)) + '/forms/contacts_init.py'
-        form_config.setUiForm(jform)
-        form_config.setInitFilePath(jpy)
-        self.iface.activeLayer().setEditFormConfig(form_config)
-
-        self.vl = QgsProject.instance().mapLayersByName('jobs')[0]
-        self.iface.setActiveLayer(self.vl)
 
 
 class sgis_exportPotreeOLD(object):

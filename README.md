@@ -1,4 +1,4 @@
-﻿# surveyorGIS (sgis_plugin v4.4.0.05)
+﻿# surveyorGIS (sgis_plugin v4.4.0.07)
 
 surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, PostgreSQL/PostGIS workflows, mapping, and automated deliverables. It supports parcel and freehand jobs, road and line corridors, supplementals, abutters, custom Qt6 forms, project-folder organization, CAD exports, Excel/PDF packets, and Potree publishing.
 

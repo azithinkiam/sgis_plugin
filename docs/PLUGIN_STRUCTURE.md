@@ -8,7 +8,7 @@ It inventories plugin files, including legacy files and compatibility copies; it
 - Paths are relative to the repository root unless a section specifies otherwise; the distributable QGIS plugin is the nested `sgis_plugin\` directory.
 - `sgis_plugin\metadata.txt` contains the plugin version and QGIS compatibility range. Increment its version by `.01` for each new version.
 - Local settings belong in `sgis_plugin\config.json`, which is ignored by Git and excluded from release ZIPs. `config.example.json` is the included template; the configuration loader uses it when no local file exists.
-- Saved projects can retain paths to the old root-level forms and initializers. Plugin startup attempts to reconfigure jobs, contacts, and supplementals; editable layers are deferred and other configurations may need manual review. Save the project after checking the forms. `gui\UI\` copies are not automatically synchronized with `gui\forms\`.
+- Saved projects can retain paths to old forms and initializers. At startup and project load, the plugin migrates jobs, contacts, supplementals, configured parcel forms, and legacy plan UI paths to `gui\forms\`. If a layer is editable, save or discard its edits and reload the project; review migration warnings and save the project after checking forms.
 - Plan creation, editing, movement, and deletion are not exposed in the active menus. Some QML files contain generated form layouts and can replace a layer's form configuration.
 - Some SQL scripts are destructive or one-time migrations. Back up the database and verify the live schema before running them.
 
@@ -89,15 +89,9 @@ Each Python subpackage includes an `__init__.py` package marker.
 - `sgis_parcel_form.py` — Configures the parcel form: parcel details first, followed by jobs linked through `job_parcels` and supplementals linked through `supplemental_parcels`. Attributes are read-only and standalone dialogs are sized to the available screen.
 - `sgis_supplemental_form.py` — Configures supplemental fields, type-dependent visibility, and dates.
 
-## Project-facing UI files: `sgis_plugin\gui\UI\`
+## Archived UI files
 
-Paths in this section are relative to `sgis_plugin\gui\`.
-
-- `UI\contacts.ui` — Older contact attribute form retained for project compatibility.
-- `UI\jobs_custom.ui` — Compatibility copy of the custom job form; not automatically synchronized.
-- `UI\plans.ui` — Older plan attribute form retained for project compatibility.
-- `UI\supplemental_custom.ui` — Compatibility copy of the custom supplemental form; not automatically synchronized.
-- `UI\images\haystack-rock-surf.jpg` — Image referenced by older forms.
+The former `sgis_plugin\gui\UI\` folder is archived at `legacy\UI\`. The legacy plan form and its image remain in `sgis_plugin\gui\forms\` for saved projects; other current forms use the corresponding custom forms there.
 
 ## Layer styles: `sgis_plugin\gui\QML\`
 

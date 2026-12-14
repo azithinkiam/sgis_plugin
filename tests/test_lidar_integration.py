@@ -114,6 +114,9 @@ class LidarPackageTests(unittest.TestCase):
         self.assertIn('sgis_plugin/tools/lidar/__init__.py', names)
         self.assertIn('sgis_plugin/tools/lidar/dialog.py', names)
         self.assertIn('sgis_plugin/tools/lidar/worker.py', names)
+        self.assertIn('sgis_plugin/gui/forms/plans.ui', names)
+        self.assertIn('sgis_plugin/gui/forms/images/haystack-rock-surf.jpg', names)
+        self.assertFalse(any(name.startswith('sgis_plugin/gui/UI/') for name in names))
         self.assertNotIn('sgis_plugin/config.json', names)
 
 

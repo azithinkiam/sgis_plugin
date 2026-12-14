@@ -116,21 +116,23 @@ print("Dependencies OK")
 3. In QGIS, set the job output root directory via **surveyorGIS > Utilities > Set Jobs Root Folder** (select the parent folder above the `20YY` year folders).
 
 ### 2. Bind Custom Attribute Forms (First-Time Setup or Schema Upgrade)
-If setting up a project for the first time or upgrading from legacy forms, ensure no layers are in edit mode and run the following in the **QGIS Python Console**:
+The plugin migrates existing form paths at startup and when a project opens. For first-time setup or manual repair, ensure no layers are in edit mode and run the following in the **QGIS Python Console**:
 
 ```python
 from qgis.core import QgsProject
-from sgis_plugin.form_initializers.sgis_job_form import configure_job_form
-from sgis_plugin.form_initializers.sgis_contact_form import configure_contact_form
-from sgis_plugin.sgis_supplemental_sample import setup_supplementals_layer
+from sgis_plugin.gui.form_initializers.sgis_job_form import configure_job_form
+from sgis_plugin.gui.form_initializers.sgis_contact_form import configure_contact_form
+from sgis_plugin.gui.form_initializers.sgis_parcel_form import configure_parcel_form
+from sgis_plugin.gui.form_initializers.sgis_supplemental_form import configure_supplemental_form
 
 proj = QgsProject.instance()
 configure_job_form(proj.mapLayersByName('jobs')[0])
 configure_contact_form(proj.mapLayersByName('contacts')[0])
-setup_supplementals_layer(iface)
+configure_parcel_form(proj.mapLayersByName('parcels')[0])
+configure_supplemental_form(proj.mapLayersByName('supplementals')[0])
 ```
 
-Save the QGIS project (`Ctrl + S`) to persist the form bindings.
+If migration is deferred, save or discard the layer edits and reload the project. Review any migration warnings, check the forms, and save the QGIS project (`Ctrl + S`) to persist the bindings.
 
 ### 3. Run Plugin Health Check
 1. Open **surveyorGIS > Utilities > Plugin Health Check**.
