@@ -47,6 +47,7 @@ class sgis_menu(object):
         self.iface = iface
         self.sgis_menu = None
         self.sToolBar = None
+        self.lidar_launcher = None
 
     def sgis_add_submenu(self, submenu):
         if self.sgis_menu is not None:
@@ -229,6 +230,7 @@ class sgis_menu(object):
         self.sgis_add_submenu(self.util_menu)
         self.util_menu.addAction(self.create_action("util", "Plugin Health Check", self.healthCheck))
         self.util_menu.addAction(self.create_action("util", "Set Jobs Root Folder", self.setJobsRoot))
+        self.util_menu.addAction(self.create_action("util", "BRS LiDAR Pipeline", self.openLidarPipeline))
         self.util_menu.addAction(self.create_action("util", "Print &Estimates List", self.printEstimates))
         self.util_menu.addAction(self.create_action("util", "&MOVE Job", self.moveJob))
         self.util_menu.addAction(self.create_action("util", "M&OVE Supplemental", self.moveSupp))
@@ -246,6 +248,9 @@ class sgis_menu(object):
         close_excel_session()
         if hasattr(self, 'editJob_dialog'):
             self.editJob_dialog.stop_selection()
+        if self.lidar_launcher is not None:
+            self.lidar_launcher.unload()
+            self.lidar_launcher = None
         if self.sgis_menu is not None:
             self.iface.mainWindow().menuBar().removeAction(self.sgis_menu.menuAction())
 
@@ -256,6 +261,13 @@ class sgis_menu(object):
 
     def setJobsRoot(self):
         select_jobs_root(self.iface)
+
+    def openLidarPipeline(self):
+        if self.lidar_launcher is None:
+            from ..tools.sgis_lidar import LidarLauncher
+
+            self.lidar_launcher = LidarLauncher(self.iface)
+        self.lidar_launcher.open()
 
     def healthCheck(self):
         from ..tools.sgis_health_check import HealthCheckDialog

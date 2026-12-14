@@ -10,6 +10,7 @@ surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, Postgr
 - Export FEMA/MGS CAD layers, Excel/PDF reports, map packets, folder labels, and Potree 3D sites.
 - Configure dark Qt6 custom forms for jobs, contacts, and supplementals.
 - Run read-only diagnostics through **surveyorGIS > Utilities > Plugin Health Check**.
+- Run the bundled BRS LiDAR Pipeline from **surveyorGIS > Utilities > BRS LiDAR Pipeline**, with the selected job number prefilled when one job is selected.
 
 ## Requirements
 
@@ -18,6 +19,7 @@ surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, Postgr
 - A licensed desktop Microsoft Excel installation for Excel-to-PDF workflows.
 - Internet access for FEMA NFHL and MGS HAT CAD services.
 - Optional local PotreeConverter.exe and 360Tools/ExifTool dependencies for 3D publishing.
+- For LiDAR processing, install LAStools and applicable GDAL tools separately. No separate LiDAR QGIS plugin is required. Each run copies its source into a new workspace alongside it and leaves outputs there, so allow sufficient disk space for the copy and intermediates.
 
 Database credentials are not stored in plugin configuration. Copy `sgis_plugin/config.example.json` to `sgis_plugin/config.json` and set only local organization, folder, URL, and tool paths.
 
@@ -30,6 +32,7 @@ Install Python dependencies with `python -m pip install -r requirements.txt` usi
 - `sgis_plugin/gui/`: dialogs, custom forms, initializers, icons, QML styles, and compatibility UI files.
 - `sgis_plugin/resources/`: Excel templates and 360 panorama helpers.
 - `sgis_plugin/tools/`: developer utilities and health diagnostics.
+- `sgis_plugin/tools/lidar/`: bundled copy of the BRS LiDAR dialog and worker; changes in the standalone LiDAR repository must be integrated here separately.
 - `sql/`: reviewed PostgreSQL/PostGIS migrations and setup scripts.
 - `tests/`: standard-library and QGIS integration tests.
 - `legacy/`: archived pre-v4.4 code excluded from release packaging.

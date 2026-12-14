@@ -64,6 +64,7 @@ Complete these requirements on each target machine before installing the plugin 
 * **Windows** with **QGIS 4.4.0** (Qt6 / Python 3.12).
 * **Microsoft Excel (Desktop):** Locally installed, licensed, and activated under the Windows user account running QGIS (required for hidden COM PDF rendering of `YellowSheet`, `MapTable`, and `Contacts`; Excel for the web and LibreOffice are not supported).
 * **PotreeConverter (Optional — required for 3D web exports):** Place `PotreeConverter.exe` in the QGIS installation's `bin\converter\` or `bin\` directory, or configure its path in `config.json`.
+* **LiDAR processing (optional):** The BRS LiDAR interface and worker are included in sGIS; install LAStools and configure its bin folder in the dialog. Raster and contour options also require GDAL tools. No separate LiDAR QGIS plugin is needed. Runs create an isolated output folder alongside the source and require space for an input copy and intermediates.
 
 ### 2. Python Dependencies in QGIS
 Open the **OSGeo4W Shell** for the QGIS installation, change to the repository root, and verify that `python` is the interpreter used by QGIS before installing:
