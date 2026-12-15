@@ -2,6 +2,10 @@
 
 Changes are listed newest first. Historical numbered headings identify individual changes, not release versions.
 
+## 4.4.0.09
+- Style the abutters preview with unlabeled parcel outlines and available Maine NG911 road context, highlighted subject and abutter labels, a north indicator and a feet scale for projected maps. Project layer styles are unchanged.
+- Color the job status dropdown by tracker column, including pink for CAD, orange for Nick review, and yellow for invoicing. All status options have bullets; other columns default to blue.
+
 ## 4.4.0.08
 - Display and edit linked `job_status.highlighted_col` in the job form, with uppercase status labels and dynamically populated choices.
 - Save status edits when Edit Job is accepted and discard them on cancellation, protecting pre-existing edit sessions. Disabled mode and automatic transaction groups are supported; buffered groups are not.

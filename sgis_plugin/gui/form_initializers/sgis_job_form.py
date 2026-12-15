@@ -1,18 +1,20 @@
+import math
 import os
 from decimal import Decimal, InvalidOperation
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QSignalBlocker, Qt, QTimer
-from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QKeySequence, QPainter, QPixmap
+from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Qt, QTimer
+from qgis.PyQt.QtGui import QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPushButton, QShortcut, QSizePolicy, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 from qgis.core import (
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDataSourceUri, QgsEditorWidgetSetup,
-    QgsExpression, QgsFeatureRequest, QgsFieldConstraints, QgsGeometry, QgsMessageLog,
-    QgsProject, QgsProviderRegistry, QgsUnitTypes, QgsVariantUtils, QgsVectorLayer, QgsVectorLayerUtils,
+    QgsExpression, QgsFeatureRequest, QgsFieldConstraints, QgsFillSymbol, QgsGeometry, QgsLineSymbol, QgsMessageLog,
+    QgsPalLayerSettings, QgsProject, QgsProviderRegistry, QgsSingleSymbolRenderer, QgsTextFormat, QgsUnitTypes, QgsVariantUtils,
+    QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVectorLayerUtils,
 )
-from qgis.gui import QgsAttributeForm, QgsDateTimeEdit, QgsMapCanvas, QgsRubberBand
+from qgis.gui import QgsAttributeForm, QgsDateTimeEdit, QgsMapCanvas, QgsMapCanvasItem, QgsRubberBand
 from qgis.utils import iface
 from sgis_plugin.gui.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
 
@@ -23,6 +25,20 @@ JOB_FIELDS = (
     'rev_no', 'lowtide', 'lowtide_hrs', 'zdistrict', 'date_recorded', 'recorded_by',
     'planbook_page', 'job_desc',
 )
+
+STATUS_COLUMN_CATEGORIES = {
+    'schedule_chris': 'green', 'field_work': 'green', 'chris_2nd_visit': 'green',
+    'res_dept': 'blue', 'res_dept_2': 'blue', 'cad': 'pink', 'cad_changes': 'pink',
+    'review_by_nick': 'orange', 'nicholas_review_2': 'orange', 'invoicing': 'yellow',
+}
+STATUS_CATEGORY_COLORS = {
+    'green': ('#3fb950', '#14301f'),
+    'blue': ('#58a6ff', '#13273e'),
+    'pink': ('#db61a2', '#2d1629'),
+    'orange': ('#f0883e', '#352315'),
+    'yellow': ('#d29922', '#332b12'),
+}
+STATUS_TEXT_COLOR = '#c9d1d9'
 
 def make_revision_optional(layer):
     index = layer.fields().lookupField('rev_no')
@@ -82,6 +98,89 @@ def form_open(dialog, layer, feature):
     form._sgis_job_form_controller = controller
     QTimer.singleShot(0, lambda f=form, c=controller: c.install_validation(f))
 
+class PreviewDecorations(QWidget):
+    def __init__(self, canvas):
+        super().__init__(canvas.viewport())
+        self.canvas = canvas
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        canvas.viewport().installEventFilter(self)
+        canvas.extentsChanged.connect(self.update)
+        self.setGeometry(canvas.viewport().rect())
+        self.show()
+
+    def eventFilter(self, watched, event):
+        if watched == self.canvas.viewport() and event.type() == QEvent.Type.Resize:
+            self.setGeometry(watched.rect())
+        return super().eventFilter(watched, event)
+
+    def scale_bar(self):
+        units = self.canvas.mapSettings().destinationCrs().mapUnits()
+        if units in (Qgis.DistanceUnit.Degrees, Qgis.DistanceUnit.Unknown):
+            return None
+        feet_per_pixel = self.canvas.mapUnitsPerPixel() * QgsUnitTypes.fromUnitToUnitFactor(units, Qgis.DistanceUnit.Feet)
+        if not math.isfinite(feet_per_pixel) or feet_per_pixel <= 0:
+            return None
+        target = feet_per_pixel * 140
+        magnitude = 10 ** math.floor(math.log10(target))
+        length = max(value * magnitude for value in (1, 2, 5) if value * magnitude <= target)
+        return length, length / feet_per_pixel
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor('#aab4c0'))
+        painter.setBrush(QColor('#526071'))
+        x = self.width() - 24
+        painter.drawPolygon(QPolygonF([QPointF(x, 12), QPointF(x - 9, 38), QPointF(x, 32), QPointF(x + 9, 38)]))
+        painter.drawText(x - 5, 11, 'N')
+        scale = self.scale_bar()
+        if scale is not None:
+            length, pixels = scale
+            left, bottom = 16, self.height() - 12
+            painter.drawLine(QPointF(left, bottom), QPointF(left + pixels, bottom))
+            for offset in (0, pixels / 2, pixels):
+                painter.drawLine(QPointF(left + offset, bottom), QPointF(left + offset, bottom - 7))
+            painter.drawText(QPointF(left, bottom - 10), '0')
+            painter.drawText(QPointF(left + pixels / 2 - 8, bottom - 10), '{:g}'.format(length / 2))
+            painter.drawText(QPointF(left + pixels - 8, bottom - 10), '{:g} ft'.format(length))
+        painter.end()
+
+class PreviewLabel(QgsMapCanvasItem):
+    def __init__(self, canvas, color):
+        super().__init__(canvas)
+        self.color = QColor(color)
+        self.text = ''
+        self.point = None
+        self.setZValue(100)
+        self.hide()
+
+    def set_content(self, geometry, text):
+        if geometry is None or geometry.isEmpty() or not text:
+            self.hide()
+            self.point = None
+            return
+        self.point = geometry.pointOnSurface().asPoint()
+        self.text = text
+        self.updatePosition()
+        self.show()
+        self.update()
+
+    def boundingRect(self):
+        return QRectF(-100, -35, 200, 70)
+
+    def updatePosition(self):
+        if self.point is not None:
+            self.setPos(self.toCanvasCoordinates(self.point))
+
+    def paint(self, painter, option, widget=None):
+        painter.setPen(self.color)
+        font = QFont()
+        font.setPointSize(9)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(self.boundingRect(), int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap), self.text)
+
 class JobFormController:
     def __init__(self, dialog, layer, feature):
         self.dialog, self.layer, self.form, self.initial_feature = dialog, layer, dialog, feature
@@ -100,6 +199,9 @@ class JobFormController:
         self.status_selector = dialog.findChild(QComboBox, 'job_status_selector')
         if self.status_selector is None:
             raise RuntimeError('The job form is missing its linked status selector.')
+        self.status_hint = dialog.findChild(QLabel, 'job_status_hint')
+        if self.status_hint is None:
+            raise RuntimeError('The job form is missing its status information label.')
         self.status_selector.activated.connect(self.status_changed)
         self.table = dialog.findChild(QTableWidget, 'job_contacts_table')
         self.summary = dialog.findChild(QLabel, 'contact_summary')
@@ -131,7 +233,13 @@ class JobFormController:
         self.refresh_preview_btn = dialog.findChild(QPushButton, 'refresh_preview')
         self._subject_band = None
         self._abutter_band = None
+        self._subject_label = None
+        self._abutter_label = None
+        self._preview_decorations = None
+        self._preview_layers = []
+        self._preview_sources = None
         self._abutter_geoms = {}
+        self._abutter_labels = {}
         self.abutter_canvas = self._ensure_abutter_canvas(dialog)
         if any(w is None for w in (self.pages, self.abutters_table, self.abutters_summary, self.abutters_refresh)):
             raise RuntimeError('The job form is missing its Abutters tab or controls.')
@@ -139,9 +247,11 @@ class JobFormController:
         self.abutters_table.setColumnCount(6)
         self.abutters_table.setHorizontalHeaderLabels(['Map/Block/Lot', 'Owner', 'Addressee', 'Locus Address', 'Mailing Address', 'Book / Page'])
         self.abutters_table.verticalHeader().setVisible(False)
+        self.abutters_table.verticalHeader().setDefaultSectionSize(32)
         self.abutters_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for col in range(6):
-            self.abutters_table.setColumnWidth(col, 180 if col in (1, 2, 3, 4) else 110)
+        self.abutters_table.horizontalHeader().setStretchLastSection(True)
+        for col, width in enumerate((125, 190, 160, 180, 250, 130)):
+            self.abutters_table.setColumnWidth(col, width)
         self.pages.currentChanged.connect(self.abutters_tab_changed)
         self.abutters_refresh.clicked.connect(self.refresh_abutters)
         self.abutters_table.itemSelectionChanged.connect(self.abutter_selection_changed)
@@ -186,14 +296,14 @@ class JobFormController:
     def _ensure_abutter_canvas(dialog):
         existing = dialog.findChild(QgsMapCanvas, 'abutter_preview_canvas')
         if existing is not None:
-            existing.setMinimumHeight(230)
+            existing.setMinimumHeight(320)
             existing.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             return existing
         placeholder = dialog.findChild(QWidget, 'abutter_preview_canvas')
         group = dialog.findChild(QGroupBox, 'abutterPreviewGroup') or next((b for b in dialog.findChildren(QGroupBox) if 'Preview' in b.title()), None)
         canvas = QgsMapCanvas(group or dialog)
         canvas.setObjectName('abutter_preview_canvas')
-        canvas.setMinimumHeight(230)
+        canvas.setMinimumHeight(320)
         canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         if placeholder is not None and placeholder.parentWidget() is not None:
             if placeholder.parentWidget().layout() is not None:
@@ -247,31 +357,33 @@ class JobFormController:
 
     @staticmethod
     def _status_category(col):
-        n = (col or '').lower()
-        if any(k in n for k in ('closed', 'complete', 'archived', 'billed', 'cancel')):
-            return 'closed'
-        if any(k in n for k in ('review', 'prelim', 'hold', 'pending', 'wait', 'draft')):
-            return 'pending'
-        return 'active'
+        return STATUS_COLUMN_CATEGORIES.get(str(col).lower(), 'blue') if col else ''
 
     @classmethod
     def _status_icon(cls, col):
-        colors = {'active': '#3fb950', 'pending': '#d29922', 'closed': '#8b949e'}
+        category = cls._status_category(col) or 'blue'
         pm = QPixmap(10, 10)
         pm.fill(Qt.GlobalColor.transparent)
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setBrush(QColor(colors[cls._status_category(col)]))
+        p.setBrush(QColor(STATUS_CATEGORY_COLORS[category][0]))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(1, 1, 8, 8)
         p.end()
         return QIcon(pm)
 
     def _apply_status_style(self, col):
-        self.status_selector.setProperty('statusCategory', self._status_category(col) if col else '')
+        self.status_selector.setProperty('statusCategory', self._status_category(col))
         self.status_selector.style().unpolish(self.status_selector)
         self.status_selector.style().polish(self.status_selector)
         self.status_selector.update()
+
+    def _add_status_option(self, value, label):
+        self.status_selector.addItem(self._status_icon(value), label, value)
+        category = self._status_category(value) or 'blue'
+        index = self.status_selector.count() - 1
+        self.status_selector.setItemData(index, QColor(STATUS_CATEGORY_COLORS[category][1]), Qt.ItemDataRole.BackgroundRole)
+        self.status_selector.setItemData(index, QColor(STATUS_TEXT_COLOR), Qt.ItemDataRole.ForegroundRole)
 
     def fill_from_geometry(self):
         if not self.form.editable():
@@ -325,6 +437,7 @@ class JobFormController:
             return
         self.abutters_table.setRowCount(0)
         self._abutter_geoms.clear()
+        self._abutter_labels.clear()
         tab_index = self.pages.indexOf(self.abutters_page) if self.abutters_page is not None else 1
         try:
             current = self.form.currentFormFeature()
@@ -367,6 +480,8 @@ class JobFormController:
                 if g.isEmpty():
                     g = parcel_geom_by_mbl.get(self.text(row['map_bk_lot']).strip(), QgsGeometry())
                 self._abutter_geoms[row.id()] = g
+                owner = self.text(row['owner1']).strip()
+                self._abutter_labels[row.id()] = '\n'.join(['SELECTED ABUTTER'] + ([owner] if owner else []))
                 mailing = self.text(row['mailingaddress']).strip() or ', '.join(self.text(row[n]).strip() for n in ('own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip') if self.text(row[n]).strip())
                 vals = [self.text(row[n]) for n in fields[:6]]
                 vals[4] = mailing
@@ -382,40 +497,116 @@ class JobFormController:
             self.pages.setTabText(tab_index, 'Abutters')
             self.abutters_table.setRowCount(0)
             self.abutters_summary.setText(str(error))
+            for band in (self._subject_band, self._abutter_band):
+                if band is not None and not sip.isdeleted(band):
+                    band.reset(Qgis.GeometryType.Polygon)
+            for label in (self._subject_label, self._abutter_label):
+                if label is not None and not sip.isdeleted(label):
+                    label.set_content(None, '')
             QgsMessageLog.logMessage('Job abutters: {}'.format(error), 'sGIS', level=Qgis.Warning)
+
+    @staticmethod
+    def _preview_context_layer(source, kind):
+        layer = source.clone()
+        if not layer.isValid():
+            raise RuntimeError('Could not load {} for the abutters preview.'.format(source.name()))
+        if kind == 'parcels':
+            symbol = QgsFillSymbol.createSimple({'color': '13,17,23,0', 'outline_color': '64,79,98,255', 'outline_width': '0.35'})
+            candidates = ()
+        else:
+            symbol = QgsLineSymbol.createSimple({'line_color': '86,99,114,255', 'line_width': '0.65'})
+            candidates = ('ST_FULLNAME', 'MAP_LABEL', 'RDNAME', 'ST_NAME')
+        layer.setRenderer(QgsSingleSymbolRenderer(symbol))
+        field = next((name for name in candidates if layer.fields().lookupField(name) >= 0), None)
+        layer.setLabelsEnabled(bool(field))
+        if field:
+            settings = QgsPalLayerSettings()
+            settings.fieldName = field
+            settings.placement = Qgis.LabelPlacement.Line
+            text_format = QgsTextFormat()
+            text_format.setSize(8)
+            text_format.setColor(QColor('#aab4c0'))
+            settings.setFormat(text_format)
+            layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+        return layer
+
+    def _configure_preview_layers(self):
+        project = QgsProject.instance()
+        sources = []
+        for name, kind in (('Maine NG911 Roads', 'roads'), ('parcels', 'parcels')):
+            matches = project.mapLayersByName(name)
+            if len(matches) == 1 and isinstance(matches[0], QgsVectorLayer) and matches[0].isValid():
+                sources.append((matches[0], kind))
+        source_ids = tuple((layer.id(), kind) for layer, kind in sources)
+        errors = []
+        if source_ids != self._preview_sources:
+            layers = []
+            for layer, kind in sources:
+                try:
+                    layers.append(self._preview_context_layer(layer, kind))
+                except RuntimeError as error:
+                    errors.append(str(error))
+                    QgsMessageLog.logMessage('Abutters preview: {}'.format(error), 'sGIS', level=Qgis.Warning)
+            self.abutter_canvas.setLayers(layers)
+            self._preview_layers = layers
+            self._preview_sources = source_ids if not errors else None
+        hint = self.dialog.findChild(QLabel, 'preview_hint')
+        if hint is not None:
+            text = 'Click an abutter row to highlight (Green: Subject Job, Blue: Selected Abutter).'
+            if not any(kind == 'parcels' for _, kind in sources):
+                text += ' Load a valid parcels layer to show surrounding parcels.'
+            if errors:
+                text += ' ' + ' '.join(errors)
+            hint.setText(text)
 
     def setup_abutter_preview_canvas(self):
         if self.abutter_canvas is None or sip.isdeleted(self.abutter_canvas):
             return
         self.abutter_canvas.setCanvasColor(QColor('#0d1117'))
         self.abutter_canvas.setDestinationCrs(self.layer.crs())
-        layers = [self.layer] + [l[0] for n in ('abutters', 'parcels') if len(l := QgsProject.instance().mapLayersByName(n)) == 1 and isinstance(l[0], QgsVectorLayer)]
-        self.abutter_canvas.setLayers(layers)
+        self._configure_preview_layers()
         if self._subject_band is None or sip.isdeleted(self._subject_band):
             self._subject_band = QgsRubberBand(self.abutter_canvas, Qgis.GeometryType.Polygon)
-            self._subject_band.setColor(QColor(46, 160, 67, 70))
+            self._subject_band.setColor(QColor(46, 160, 67, 85))
             self._subject_band.setStrokeColor(QColor('#3fb950'))
             self._subject_band.setWidth(2)
         if self._abutter_band is None or sip.isdeleted(self._abutter_band):
             self._abutter_band = QgsRubberBand(self.abutter_canvas, Qgis.GeometryType.Polygon)
-            self._abutter_band.setColor(QColor(56, 139, 253, 85))
+            self._abutter_band.setColor(QColor(56, 139, 253, 95))
             self._abutter_band.setStrokeColor(QColor('#58a6ff'))
             self._abutter_band.setWidth(3)
-        sg = self.form.currentFormFeature().geometry()
+        if self._subject_label is None:
+            self._subject_label = PreviewLabel(self.abutter_canvas, '#3fb950')
+            self._abutter_label = PreviewLabel(self.abutter_canvas, '#58a6ff')
+        if self._preview_decorations is None:
+            self._preview_decorations = PreviewDecorations(self.abutter_canvas)
+        feature = self.form.currentFormFeature()
+        sg = feature.geometry()
         if sg and not sg.isEmpty():
             self._subject_band.setToGeometry(sg, self.layer)
-        self.zoom_to_all_abutters()
+            job_number = self.text(feature['job_number']).strip() if feature.fields().lookupField('job_number') >= 0 else ''
+            self._subject_label.set_content(sg, '\n'.join(['SUBJECT'] + ([job_number] if job_number else [])))
+        else:
+            self._subject_band.reset(Qgis.GeometryType.Polygon)
+            self._subject_label.set_content(None, '')
+        self.abutter_selection_changed()
 
     def abutter_selection_changed(self):
         if self.abutter_canvas is None or self._abutter_band is None:
             return
         row = self.abutters_table.currentRow()
         item = self.abutters_table.item(row, 0) if row >= 0 else None
-        geom = self._abutter_geoms.get(item.data(Qt.ItemDataRole.UserRole) if item is not None else None)
+        key = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        geom = self._abutter_geoms.get(key)
         if geom is None or geom.isEmpty():
             self._abutter_band.reset(Qgis.GeometryType.Polygon)
+            if self._abutter_label is not None:
+                self._abutter_label.set_content(None, '')
+            self.pan_to_subject()
             return
         self._abutter_band.setToGeometry(geom, self.layer)
+        if self._abutter_label is not None:
+            self._abutter_label.set_content(geom, self._abutter_labels.get(key, 'SELECTED ABUTTER'))
         self.zoom_to_selected_abutter()
 
     def zoom_to_selected_abutter(self):
@@ -426,7 +617,7 @@ class JobFormController:
         if subj and not subj.isEmpty():
             rect.combineExtentWith(subj.boundingBox())
         if not rect.isEmpty():
-            rect.scale(1.35)
+            rect.scale(1.25)
             self.abutter_canvas.setExtent(rect)
             self.abutter_canvas.refresh()
 
@@ -448,12 +639,13 @@ class JobFormController:
         subj = self.form.currentFormFeature().geometry()
         if subj and not subj.isEmpty():
             rect = subj.boundingBox()
-            rect.scale(1.8)
+            rect.scale(1.5)
             self.abutter_canvas.setExtent(rect)
             self.abutter_canvas.refresh()
 
     def _widgets_alive(self):
-        widgets = [self.form, self.table, self.summary, self.folder_contact, self.status_selector] + list(self.buttons.values())
+        widgets = [self.form, self.table, self.summary, self.folder_contact, self.status_selector,
+                   self.status_hint] + list(self.buttons.values())
         return all(w is not None and not sip.isdeleted(w) for w in widgets)
 
     def status_layer(self):
@@ -468,7 +660,9 @@ class JobFormController:
         return status
 
     def status_rows(self, status):
-        req = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))).setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(['job_id', 'highlighted_col'], status.fields())
+        req = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id)))
+        req.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        req.setSubsetOfAttributes(['job_id', 'highlighted_col'], status.fields())
         rows = list(status.getFeatures(req))
         if len(rows) > 1:
             raise RuntimeError('Multiple job_status records exist for this job; resolve them before editing status.')
@@ -490,22 +684,29 @@ class JobFormController:
         try:
             self.validate_status_job()
             status = self.status_layer()
+            if not status.isEditable():
+                status.dataProvider().reloadData()
             rows = self.status_rows(status)
             columns = self.status_columns(status)
             for name in columns:
-                self.status_selector.addItem(self._status_icon(name), name.replace('_', ' ').upper(), name)
+                self._add_status_option(name, name.replace('_', ' ').upper())
             value = None if not rows or QgsVariantUtils.isNull(rows[0]['highlighted_col']) else rows[0]['highlighted_col']
             if value is not None and value not in columns:
-                self.status_selector.addItem('{} (NOT AN AVAILABLE COLUMN)'.format(str(value).upper()), value)
+                self._add_status_option(value, '{} (NOT AN AVAILABLE COLUMN)'.format(str(value).upper()))
                 self.status_selector.model().item(self.status_selector.findData(value)).setEnabled(False)
-                self.status_selector.setToolTip('The saved highlighted column is not available. Select a checkbox column.')
+                hint = 'The saved highlighted column is not available. Select a checkbox column.'
+                self.status_selector.setToolTip(hint)
+                self.status_hint.setText(hint)
             else:
-                self.status_selector.setToolTip('Edit Job saves or discards status changes with the job. In other forms, save or discard job_status edits separately in QGIS.')
+                hint = 'Edit Job saves or discards status changes with the job. In other forms, save or discard job_status edits separately in QGIS.'
+                self.status_selector.setToolTip(hint)
+                self.status_hint.setText(hint)
             self.status_selector.setCurrentIndex(self.status_selector.findData(value))
             self._apply_status_style(value)
             self.status_selector.setEnabled(self.form.editable())
         except RuntimeError as error:
             self.status_selector.setToolTip(str(error))
+            self.status_hint.setText(str(error))
             self._apply_status_style(None)
             QgsMessageLog.logMessage('Job status: {}'.format(error), 'sGIS', level=Qgis.Warning)
         finally:
@@ -869,7 +1070,7 @@ class JobFormController:
                 res = conn.executeSql(sql)
             except Exception as error:
                 raise RuntimeError('Could not confirm saving the contact and job link. Check contacts and job_contacts before retrying: {}'.format(error)) from error
-            if len(res) != 1 or res[0][0] != self.job_id or QgsVariantUtils.isNull(res[0][1]):
+            if len(res) != 1 or result_invalid(res, self.job_id):
                 raise RuntimeError('The database returned an unexpected result. Check contacts and job_contacts before retrying.')
             contacts.dataProvider().reloadData()
             links.dataProvider().reloadData()
@@ -968,3 +1169,6 @@ class JobFormController:
             self.edit_layer(links, 'Unlink job contact', remove)
         except RuntimeError as error:
             self.show_error(error)
+
+def result_invalid(res, job_id):
+    return res[0][0] != job_id or QgsVariantUtils.isNull(res[0][1])

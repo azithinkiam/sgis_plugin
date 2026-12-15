@@ -12,30 +12,46 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_form():
     core = types.ModuleType('qgis.core')
-    for name in ('Qgis', 'QgsDataSourceUri', 'QgsEditorWidgetSetup', 'QgsExpression',
-                 'QgsFeatureRequest', 'QgsFieldConstraints', 'QgsMessageLog', 'QgsProject', 'QgsProviderRegistry',
-                 'QgsVectorLayer', 'QgsVectorLayerUtils'):
+    for name in ('Qgis', 'QgsCoordinateReferenceSystem', 'QgsCoordinateTransform', 'QgsDataSourceUri',
+                 'QgsEditorWidgetSetup', 'QgsExpression', 'QgsFeatureRequest', 'QgsFieldConstraints',
+                 'QgsFillSymbol', 'QgsGeometry', 'QgsLineSymbol', 'QgsMessageLog', 'QgsPalLayerSettings',
+                 'QgsProject', 'QgsProviderRegistry', 'QgsSingleSymbolRenderer', 'QgsTextFormat', 'QgsUnitTypes',
+                 'QgsVectorLayer', 'QgsVectorLayerSimpleLabeling', 'QgsVectorLayerUtils'):
         setattr(core, name, Mock())
     core.QgsVariantUtils = types.SimpleNamespace(isNull=lambda value: value is None)
     core.QgsExpression.quotedValue.side_effect = lambda value: str(value)
     widgets = types.ModuleType('qgis.PyQt.QtWidgets')
     for name in ('QComboBox', 'QDialog', 'QDialogButtonBox', 'QFormLayout', 'QGroupBox', 'QHeaderView',
-                 'QLabel', 'QLineEdit', 'QMessageBox', 'QPushButton', 'QTableWidget', 'QTableWidgetItem', 'QTabWidget'):
+                 'QLabel', 'QLineEdit', 'QMessageBox', 'QPushButton', 'QShortcut', 'QSizePolicy',
+                 'QTableWidget', 'QTableWidgetItem', 'QTabWidget', 'QVBoxLayout', 'QWidget'):
         setattr(widgets, name, Mock())
     qtcore = types.ModuleType('qgis.PyQt.QtCore')
     widgets.QGraphicsOpacityEffect = Mock()
+    widgets.QWidget = type('QWidget', (), {})
+    qtcore.QEvent = Mock()
+    qtcore.QPointF = Mock()
     qtcore.QPropertyAnimation = Mock()
+    qtcore.QRectF = Mock()
     qtcore.QSignalBlocker = Mock()
     qtcore.Qt = Mock()
     qtcore.QTimer = Mock()
     qtgui = types.ModuleType('qgis.PyQt.QtGui')
     qtgui.QBrush = Mock()
     qtgui.QColor = Mock()
+    qtgui.QFont = Mock()
+    qtgui.QKeySequence = Mock()
+    qtgui.QIcon = Mock()
+    qtgui.QPainter = Mock()
+    qtgui.QPixmap = Mock()
+    qtgui.QPolygonF = Mock()
     pyqt = types.ModuleType('qgis.PyQt')
     pyqt.sip = Mock()
     gui = types.ModuleType('qgis.gui')
     gui.QgsAttributeForm = Mock()
     gui.QgsDateTimeEdit = Mock()
+    gui.QgsMapCanvas = Mock()
+    gui.QgsMapCanvasItem = type('QgsMapCanvasItem', (), {})
+    gui.QgsRubberBand = Mock()
     utils = types.ModuleType('qgis.utils')
     utils.iface = Mock()
     exports = types.ModuleType('sgis_plugin.exporters.sgis_outputs')
@@ -101,6 +117,9 @@ class Selector:
     def update(self):
         pass
 
+    def setToolTip(self, text):
+        self.tooltip = text
+
     def model(self):
         return self.item_model
 
@@ -110,8 +129,16 @@ class Selector:
     def clear(self):
         self.items.clear()
 
-    def addItem(self, label, value):
+    def addItem(self, *args):
+        if len(args) == 3:
+            icon, label, value = args
+        else:
+            label, value = args
+            icon = None
         self.items.append((label, value))
+        if not hasattr(self, 'icons'):
+            self.icons = {}
+        self.icons[len(self.items) - 1] = icon
 
     def count(self):
         return len(self.items)
@@ -262,33 +289,110 @@ class JobStatusFormTests(unittest.TestCase):
         self.assertEqual([item[0] for item in selector.items], ['ACTIVE', 'DRONE', 'FIELD WORK'])
         self.assertEqual(selector.itemData(selector.current), 'field_work')
         self.assertTrue(selector.enabled)
-        self.assertEqual(selector.property('statusColor'), 'green')
-        self.assertIn((2, self.module.Qt.ItemDataRole.BackgroundRole), selector.item_roles)
-        self.assertIn((2, self.module.Qt.ItemDataRole.ForegroundRole), selector.item_roles)
+        self.assertEqual(selector.property('statusCategory'), 'green')
+        self.assertIn(2, selector.icons)
 
-    def test_status_dropdown_colors_match_web_tracker_palette(self):
+    def test_refresh_reloads_only_clean_status_provider(self):
+        provider = self.status.dataProvider.return_value
+        self.controller.refresh_status()
+        provider.reloadData.assert_not_called()
+        self.status.isEditable.return_value = False
+        self.controller.refresh_status()
+        provider.reloadData.assert_called_once_with()
+
+    def test_status_colors_match_tracker_column_palette_including_pink(self):
+        expected = {
+            'schedule_chris': 'green', 'field_work': 'green', 'chris_2nd_visit': 'green',
+            'res_dept': 'blue', 'res_dept_2': 'blue', 'cad': 'pink', 'cad_changes': 'pink',
+            'review_by_nick': 'orange', 'nicholas_review_2': 'orange', 'invoicing': 'yellow',
+            'active': 'blue', 'drone': 'blue', 'wetlands': 'blue', 'back_to_cad_or_research': 'blue',
+            'prelim_to_client': 'blue', 'response_client': 'blue', 'remove_prelim': 'blue',
+            'finalize_plan': 'blue', 'close_case_gis': 'blue', 'three_copies': 'blue',
+            'file_w_registry': 'blue', 'new_checkbox': 'blue',
+        }
+        for name, category in expected.items():
+            with self.subTest(status=name):
+                self.assertEqual(self.module.JobFormController._status_category(name), category)
+                self.assertIn(category, self.module.STATUS_CATEGORY_COLORS)
+        self.assertEqual(self.module.JobFormController._status_category(None), '')
+
         self.module.QColor.side_effect = lambda value: value
-        self.status.fields.return_value.extend([
-            Field('schedule_chris', 'boolean'), Field('chris_2nd_visit', 'boolean'),
-            Field('res_dept', 'boolean'), Field('res_dept_2', 'boolean'),
-            Field('cad', 'boolean'), Field('cad_changes', 'boolean'),
-            Field('review_by_nick', 'boolean'), Field('nicholas_review_2', 'boolean'),
-            Field('invoicing', 'boolean'), Field('back_to_cad_or_research', 'boolean')])
+        existing = {field.name() for field in self.status.fields.return_value}
+        self.status.fields.return_value.extend(Field(name, 'boolean') for name in expected if name not in existing)
         self.controller.refresh_status()
         selector = self.controller.status_selector
-        for name, color in self.module.STATUS_COLORS.items():
+        for name, category in expected.items():
             index = selector.findData(name)
             self.assertGreaterEqual(index, 0, name)
-            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.BackgroundRole)], color[1])
-            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.ForegroundRole)], color[2])
-            self.assertEqual(color[2], '#c9d1d9')
-        self.assertEqual(selector.property('statusColor'), 'green')
-        self.rows[0]['highlighted_col'] = 'cad'
-        self.controller.refresh_status()
-        self.assertEqual(selector.property('statusColor'), 'pink')
-        self.rows[0]['highlighted_col'] = 'active'
-        self.controller.refresh_status()
-        self.assertEqual(selector.property('statusColor'), '')
+            self.assertIsNotNone(selector.icons[index], name)
+            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.BackgroundRole)],
+                             self.module.STATUS_CATEGORY_COLORS[category][1])
+            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.ForegroundRole)],
+                             self.module.STATUS_TEXT_COLOR)
+        cad_index = selector.findData('cad')
+        self.assertEqual(selector.item_roles[(cad_index, self.module.Qt.ItemDataRole.BackgroundRole)], '#2d1629')
+
+    def test_selected_status_colors_and_default_blue(self):
+        self.status.fields.return_value.extend(Field(name, 'boolean') for name in ('cad', 'review_by_nick', 'invoicing', 'close_case_gis'))
+        for value, category in (('cad', 'pink'), ('review_by_nick', 'orange'),
+                                ('invoicing', 'yellow'), ('close_case_gis', 'blue'), (None, '')):
+            with self.subTest(value=value):
+                self.rows[0]['highlighted_col'] = value
+                self.controller.refresh_status()
+                self.assertEqual(self.controller.status_selector.property('statusCategory'), category)
+                self.assertEqual(self.controller.status_selector.itemData(self.controller.status_selector.current), value)
+        self.status.changeAttributeValue.assert_not_called()
+
+    def test_status_styles_match_category_palette(self):
+        root = ET.parse(os.path.join(ROOT, 'sgis_plugin', 'gui', 'forms', 'jobs_custom.ui')).getroot()
+        stylesheet = root.find(".//widget[@name='JobForm']/property[@name='styleSheet']/string").text
+        for category, (accent, background) in self.module.STATUS_CATEGORY_COLORS.items():
+            rule = 'QComboBox#job_status_selector[statusCategory="{}"] {{ background: {}; border: 1px solid {}; }}'.format(
+                category, background, accent)
+            self.assertIn(rule, stylesheet)
+
+    def test_status_colors_in_real_qt_combo(self):
+        try:
+            from PySide6 import QtCore, QtGui, QtWidgets
+        except ImportError:
+            self.skipTest('PySide6 is unavailable for offscreen Qt verification')
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'offscreen'}):
+            app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+            self.module.Qt = QtCore.Qt
+            self.module.QSignalBlocker = QtCore.QSignalBlocker
+            for name in ('QColor', 'QIcon', 'QPainter', 'QPixmap'):
+                setattr(self.module, name, getattr(QtGui, name))
+            selector = QtWidgets.QComboBox()
+            self.addCleanup(selector.close)
+            selector.setObjectName('job_status_selector')
+            root = ET.parse(os.path.join(ROOT, 'sgis_plugin', 'gui', 'forms', 'jobs_custom.ui')).getroot()
+            selector.setStyleSheet(root.find(".//widget[@name='JobForm']/property[@name='styleSheet']/string").text)
+            self.controller.status_selector = selector
+            self.status.fields.return_value.extend(Field(name, 'boolean') for name in ('cad', 'review_by_nick', 'invoicing', 'prelim_to_client'))
+            selector.show()
+            for name, category in (('active', 'blue'), ('field_work', 'green'), ('cad', 'pink'),
+                                   ('review_by_nick', 'orange'), ('invoicing', 'yellow'), ('prelim_to_client', 'blue')):
+                with self.subTest(name=name):
+                    self.rows[0]['highlighted_col'] = name
+                    self.controller.refresh_status()
+                    app.processEvents()
+                    index = selector.findData(name)
+                    accent, background = self.module.STATUS_CATEGORY_COLORS[category]
+                    icon = selector.itemIcon(index)
+                    self.assertFalse(icon.isNull())
+                    self.assertEqual(icon.pixmap(10, 10).toImage().pixelColor(5, 5).name(), accent)
+                    self.assertEqual(selector.itemData(index, QtCore.Qt.ItemDataRole.BackgroundRole).name(), background)
+                    self.assertEqual(selector.itemData(index, QtCore.Qt.ItemDataRole.ForegroundRole).name(), self.module.STATUS_TEXT_COLOR)
+                    self.assertEqual(selector.palette().color(QtGui.QPalette.ColorRole.Button).name(), background)
+                    selector.setCurrentIndex(0)
+                    selector.showPopup()
+                    app.processEvents()
+                    view = selector.view()
+                    rect = view.visualRect(view.model().index(index, 0))
+                    image = view.viewport().grab().toImage()
+                    pixel = image.pixelColor(min(rect.right() - 3, image.width() - 5), rect.center().y())
+                    self.assertEqual(pixel.name(), background)
+                    selector.hidePopup()
 
     def test_unknown_value_is_preserved_and_explained(self):
         self.rows[0]['highlighted_col'] = 'old_column'
@@ -296,6 +400,8 @@ class JobStatusFormTests(unittest.TestCase):
         selector = self.controller.status_selector
         self.assertEqual(selector.itemData(selector.current), 'old_column')
         self.assertEqual(selector.items[selector.current][0], 'OLD_COLUMN (NOT AN AVAILABLE COLUMN)')
+        self.assertIsNotNone(selector.icons[selector.current])
+        self.assertEqual(selector.property('statusCategory'), 'blue')
         self.assertIn('not available', self.controller.status_hint.setText.call_args.args[0])
         selector.item_model.item.assert_called_once_with(selector.current)
         selector.item_model.item.return_value.setEnabled.assert_called_once_with(False)
