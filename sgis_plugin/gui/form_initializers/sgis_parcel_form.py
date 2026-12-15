@@ -31,12 +31,9 @@ def configure_parcel_form(layer=None):
         if required_field in ('town', 'map_bk_lot'):
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup('TextEdit', {'IsMultiline': False}))
 
-    ui_path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        '..',
-        'forms',
-        'parcels_custom.ui',
-    )
+    from ...resource_paths import FORMS_ROOT
+
+    ui_path = os.path.join(FORMS_ROOT, 'parcels_custom.ui')
     if not os.path.isfile(ui_path):
         raise RuntimeError(f'Parcel form not found: {ui_path}')
 

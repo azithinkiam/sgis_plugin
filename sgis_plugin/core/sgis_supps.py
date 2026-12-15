@@ -132,7 +132,7 @@ class sgis_newParcelSupp(object):
                     QgsMessageLog.logMessage('RESULT: ' + str(result), 'sGIS', level=Qgis.Info)
 
                     if result:
-                        if self.iface.activeLayer().isEditable() and not self.iface.activeLayer().commitChanges():
+                        if self.iface.activeLayer().isEditable() and not self.iface.activeLayer().commitChanges(True):
                             raise RuntimeError('The supplemental remains saved, but form edits could not be saved: {}'.format(
                                 '; '.join(self.iface.activeLayer().commitErrors())))
                     else:
@@ -248,7 +248,7 @@ class sgis_newParcelSupp(object):
                 result = self.iface.openFeatureForm(self.vl, f, False, True)
             finally:
                 QGuiApplication.restoreOverrideCursor()
-            if result and layer.isEditable() and not layer.commitChanges():
+            if result and layer.isEditable() and not layer.commitChanges(True):
                 raise RuntimeError('The supplemental remains saved, but form edits could not be saved: {}'.format(
                     '; '.join(layer.commitErrors())))
             self.iface.messageBar().clearWidgets()
@@ -372,9 +372,10 @@ class sgis_editSupp(object):
                                          'sGIS', level=Qgis.Info)
                 QgsMessageLog.logMessage('Launching form...', 'sGIS', level=Qgis.Info)
                 self.iface.actionToggleEditing().trigger()
-                self.active_edit()
-                QgsMessageLog.logMessage('SuppNo:' + supp["supp_number"] + ' has been modified and saved.',
-                                         'sGIS', level=Qgis.Info)
+                accepted = self.active_edit()
+                if accepted:
+                    QgsMessageLog.logMessage('SuppNo:' + supp["supp_number"] + ' has been modified and saved.',
+                                             'sGIS', level=Qgis.Info)
 
                 lyr = QgsProject.instance().mapLayersByName('supplementals')[0]
                 self.iface.setActiveLayer(lyr)
@@ -399,31 +400,21 @@ class sgis_editSupp(object):
             return
 
     def active_edit(self):
-
-        try:
-            self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
-            self.iface.setActiveLayer(self.vl)
-            f = self.vl.selectedFeatures()[0]
-
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
-            result = self.iface.openFeatureForm(self.iface.activeLayer(), f, False, True)
-            QgsMessageLog.logMessage('RESULT: ' + str(result), 'sGIS', level=Qgis.Info)
-
-            QGuiApplication.restoreOverrideCursor()
-            QgsMessageLog.logMessage('Saving changes...', 'sGIS', level=Qgis.Info)
-        except Exception as e:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            QMessageBox.critical(self.iface.mainWindow(), "EXCEPTION",
-                                 "Details: " + str(exc_type) + ' ' + str(fname) + ' ' + str(
-                                     exc_tb.tb_lineno) + ' ' + str(e))
-            QGuiApplication.restoreOverrideCursor()
-
-            return
-
         self.vl = QgsProject.instance().mapLayersByName('supplementals')[0]
         self.iface.setActiveLayer(self.vl)
-        self.iface.activeLayer().commitChanges()
+        feature = self.vl.selectedFeatures()[0]
+
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.ArrowCursor)
+        try:
+            result = self.iface.openFeatureForm(self.vl, feature, False, True)
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        QgsMessageLog.logMessage('RESULT: ' + str(result), 'sGIS', level=Qgis.Info)
+
+        if result and self.vl.isEditable() and not self.vl.commitChanges(True):
+            raise RuntimeError('Could not save supplemental changes: {}'.format(
+                '; '.join(self.vl.commitErrors())))
+        return result
 
 
 class sgis_moveSupp(object):

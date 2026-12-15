@@ -1,6 +1,6 @@
 # surveyorGIS (sGIS) PostgreSQL database ERD
 
-This diagram documents the **actual foreign-key constraints** in the PostgreSQL catalog output. All eleven application tables are included. PostGIS-managed `spatial_ref_sys`, `geometry_columns`, and `geography_columns` are omitted from the main diagram because they are extension infrastructure, not application relationships.
+This diagram documents the **actual foreign-key constraints** in the PostgreSQL catalog output. PostGIS-managed `spatial_ref_sys`, `geometry_columns`, and `geography_columns` are omitted from the main diagram because they are extension infrastructure, not application relationships.
 
 ```mermaid
 erDiagram
@@ -34,6 +34,36 @@ erDiagram
         text recorded_by
         text planbook_page
         text job_desc
+    }
+    job_status {
+        int job_id PK,FK
+        date start_date
+        date is_there_a_deadline
+        date date_file_closed
+        boolean active
+        text highlighted_col
+        boolean drone
+        boolean wetlands
+        boolean schedule_chris
+        boolean res_dept
+        boolean field_work
+        boolean cad
+        boolean res_dept_2
+        boolean chris_2nd_visit
+        boolean cad_changes
+        boolean review_by_nick
+        boolean back_to_cad_or_research
+        boolean nicholas_review_2
+        boolean prelim_to_client
+        boolean response_client
+        boolean remove_prelim
+        boolean invoicing
+        boolean finalize_plan
+        boolean close_case_gis
+        boolean three_copies
+        boolean file_w_registry
+        timestamptz created_at
+        timestamptz updated_at
     }
     contacts {
         int contact_id PK
@@ -192,6 +222,7 @@ erDiagram
         bigint line_id PK,FK
     }
     contacts o|--o{ jobs : "folder_contact_id"
+    jobs ||--o| job_status : "job_id"
     jobs ||--o{ job_contacts : "job_id"
     contacts ||--o{ job_contacts : "contact_id"
     job_contacts o|--o{ jobs : "(job_id, folder_contact_id)"
@@ -209,6 +240,7 @@ erDiagram
 
 ## Relationship notes
 
+- `job_status.job_id` is both the primary key and a foreign key to `jobs.job_id`, so each job has at most one status record. The job form's Status selector reads and edits `job_status.highlighted_col`, not the legacy `jobs.status` field. Load an unfiltered PostgreSQL `job_status` layer from the same schema and database as `jobs`. The selector offers only boolean (`bool`/`boolean`) tracker checkbox columns, excluding date fields such as `start_date`, `is_there_a_deadline`, and `date_file_closed`. There is no empty-status option in the dropdown. A null highlighted column displays no selection and is not changed on opening the form. Previously saved non-checkbox values remain visible as disabled entries until replaced; opening the form does not change them. Edit Job saves status changes when accepted and discards them on cancellation. It supports disabled transaction mode and automatic transaction groups; save or discard pending PostgreSQL changes before using automatic groups. Open but unmodified PostgreSQL edit sessions are allowed. Buffered groups are not supported. Other ways of opening the job form stage status edits in the `job_status` layer, which must be saved or discarded in QGIS separately. A missing status record is created using the layer's provider defaults when a column is selected. If saving status separately fails after the job is saved, the status edit session remains open for review.
 - `job_contacts`, `job_lines`, `job_parcels`, `supplemental_parcels`, and `supplemental_lines` are many-to-many junction tables, each with a composite primary key.
 - `jobs.folder_contact_id` is nullable and references `contacts.contact_id`, and is further constrained by a composite foreign key `(job_id, folder_contact_id)` referencing `job_contacts(job_id, contact_id)` so a job's folder contact must be linked to that job.
 - `abutters.job_id` and `abutters.parcel_id` are nullable foreign keys to `jobs.job_id` and `parcels.gid` respectively. A unique constraint covers `(job_id, parcel_id)`, and a partial unique index `idx_abutters_job_null_parcel_unique` prevents duplicate manual abutter records when `parcel_id IS NULL`.
