@@ -2,6 +2,11 @@
 
 Changes are listed newest first. Historical numbered headings identify individual changes, not release versions.
 
+## 4.4.0.08
+- Display and edit linked `job_status.highlighted_col` in the job form, with uppercase status labels and dynamically populated choices.
+- Save status edits when Edit Job is accepted and discard them on cancellation, protecting pre-existing edit sessions. Disabled mode and automatic transaction groups are supported; buffered groups are not.
+- Speed up job form loading by avoiding duplicate refreshes and fetching only linked contacts.
+
 ## 4.4.0.07
 - Migrate saved form paths to `gui\forms` on startup and project load, and archive the obsolete `gui\UI` folder. Save migrated projects after checking their forms.
 

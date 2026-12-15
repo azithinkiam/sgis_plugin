@@ -9,17 +9,17 @@ This guide covers packaging `sgis_plugin` into a clean distributable `.zip` arch
 QGIS requires the `.zip` archive to contain a single top-level directory named `sgis_plugin/` with `__init__.py` and `metadata.txt` directly inside it. Non-runtime files (`legacy/`, `tests/`, `sql/`, `.git/`, `__pycache__/`, and local `config.json`) must be excluded.
 
 ### 1. Pre-Release Checklist
-* Verify `version=4.4.0` and `qgisMinimumVersion=4.0` in `sgis_plugin/metadata.txt`.
+* Verify `version=4.4.0.08` and `qgisMinimumVersion=4.0` in `sgis_plugin/metadata.txt`.
 * Ensure `config.example.json` is up to date and no local `config.json` with machine-specific paths is included in the build.
 * Confirm all SQL migration scripts in `sql/` match the schema expected by the release.
 
 ### 2. Build the Release ZIP (PowerShell)
-Run this from the repository root (`C:\Users\tim.schmaltz\appdata\Roaming\qgis\QGIS4\profiles\default\python\plugins\` or your Git working tree) to generate `sgis_plugin-4.4.0.zip`:
+Run this from the repository root (`C:\Users\tim.schmaltz\appdata\Roaming\qgis\QGIS4\profiles\default\python\plugins\` or your Git working tree) to generate `sgis_plugin-4.4.0.08.zip`:
 
 ```powershell
 $SourceDir = ".\sgis_plugin"
 $StagingDir = "$env:TEMP\sgis_plugin_build\sgis_plugin"
-$OutputZip = ".\dist\sgis_plugin-4.4.0.zip"
+$OutputZip = ".\dist\sgis_plugin-4.4.0.08.zip"
 
 # Clean previous build artifacts
 Remove-Item "$env:TEMP\sgis_plugin_build" -Recurse -Force -ErrorAction SilentlyContinue
@@ -85,7 +85,8 @@ print("Dependencies OK")
 ```
 
 ### 3. Database Migrations & QGIS Layer Authentication
-* **Database Authentication:** Ensure the QGIS project has valid PostgreSQL/PostGIS layer connections (`jobs`, `supplementals`, `parcels`, `abutters`, `contacts`, `job_contacts`) configured using QGIS Authentication Manager (`authcfg`).
+* **Database Authentication:** Ensure the QGIS project has valid PostgreSQL/PostGIS layer connections (`jobs`, `job_status`, `supplementals`, `parcels`, `abutters`, `contacts`, `job_contacts`) configured using QGIS Authentication Manager (`authcfg`).
+* **Job status:** Load an unfiltered `job_status` layer from the same database and schema as `jobs`, with `job_id` as its primary key and foreign key to `jobs` and a `highlighted_col` text field. The `job_status` table must already exist; no creation migration is included. See `docs/DATABASE-SCHEMA.md` for its expected columns. Edit Job supports disabled transaction mode and automatic transaction groups. For automatic groups, save or discard all PostgreSQL layer edit sessions first; buffered transaction groups are not supported.
 * **Schema Migrations (New/Upgraded Databases Only):** Back up the PostgreSQL database first, then run the applicable scripts from `sql/` in order:
   1. `sql/add_job_folder_label_fields.sql`
   2. `sql/add_job_yellowsheet_fields.sql`
@@ -101,7 +102,7 @@ print("Dependencies OK")
 2. Save or discard any pending layer edits across all PostgreSQL layers.
 3. From the top menu, open **Plugins > Manage and Install Plugins...**.
 4. Select the **Install from ZIP** tab on the left panel.
-5. Click **`...`**, browse to `sgis_plugin-4.4.0.zip`, and click **Install Plugin**.
+5. Click **`...`**, browse to `sgis_plugin-4.4.0.08.zip`, and click **Install Plugin**.
    * *Note:* If upgrading from an older version, accept the prompt to overwrite the existing plugin folder, then restart QGIS so all Qt6 widgets and module imports reload cleanly.
 6. Confirm **surveyorGIS (`sgis_plugin`)** is checked in the **Installed** tab.
 

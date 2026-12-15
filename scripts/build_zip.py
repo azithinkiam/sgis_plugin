@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a clean, reproducible surveyorGIS QGIS plugin ZIP."""
 
+import importlib.util
 from pathlib import Path
 import shutil
 import sys
@@ -11,21 +12,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = REPO_ROOT / "sgis_plugin"
 DIST_ROOT = REPO_ROOT / "dist"
 
-EXCLUDED_DIR_NAMES = {
-    "__pycache__",
-    ".pytest_cache",
-    "legacy",
-    "tests",
-    "sql",
-    ".git",
-    ".github",
-    ".vs",
-}
-
-EXCLUDED_FILE_NAMES = {
-    "Thumbs.db",
-    "config.json",
-}
+spec = importlib.util.spec_from_file_location('sgis_repo_install', PACKAGE_ROOT / 'tools' / 'sgis_repo_install.py')
+repo_install = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(repo_install)
+EXCLUDED_DIR_NAMES = repo_install.EXCLUDED_DIR_NAMES
+EXCLUDED_FILE_NAMES = repo_install.EXCLUDED_FILE_NAMES
 
 
 def package_version() -> str:
@@ -40,14 +31,7 @@ def package_version() -> str:
 
 
 def should_include(path: Path) -> bool:
-    relative = path.relative_to(PACKAGE_ROOT)
-    if any(part in EXCLUDED_DIR_NAMES for part in relative.parts[:-1]):
-        return False
-    if path.name in EXCLUDED_FILE_NAMES:
-        return False
-    if path.suffix.lower() in {".pyc", ".pyo"}:
-        return False
-    return True
+    return repo_install.should_include(PACKAGE_ROOT, path)
 
 
 def build_zip() -> Path:

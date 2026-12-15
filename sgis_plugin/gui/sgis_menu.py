@@ -193,6 +193,7 @@ class sgis_menu(object):
         self.util_menu.addAction(self.create_action("util", "Plugin Health Check", self.healthCheck))
         self.util_menu.addAction(self.create_action("util", "Set Jobs Root Folder", self.setJobsRoot))
         self.util_menu.addAction(self.create_action("util", "BRS LiDAR Pipeline", self.openLidarPipeline))
+        self.util_menu.addAction(self.create_action("util", "Update Plugin from Repository", self.updatePluginFromRepository))
         self.util_menu.addAction(self.create_action("util", "Print &Estimates List", self.printEstimates))
         self.util_menu.addAction(self.create_action("util", "&MOVE Job", self.moveJob))
         self.util_menu.addAction(self.create_action("util", "M&OVE Supplemental", self.moveSupp))
@@ -224,6 +225,11 @@ class sgis_menu(object):
 
     def setJobsRoot(self):
         select_jobs_root(self.iface)
+
+    def updatePluginFromRepository(self):
+        from .sgis_repo_update import update_from_repository
+
+        update_from_repository(self.iface)
 
     def openLidarPipeline(self):
         if self.lidar_launcher is None:

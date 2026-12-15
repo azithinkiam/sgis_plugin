@@ -2,20 +2,19 @@ import os
 from decimal import Decimal, InvalidOperation
 
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QSignalBlocker, Qt, QTimer
+from qgis.PyQt.QtCore import QPropertyAnimation, QSignalBlocker, Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsOpacityEffect, QGroupBox, QHeaderView,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
 )
 from qgis.core import (
-    Qgis, QgsDataSourceUri, QgsEditorWidgetSetup, QgsExpression, QgsFeatureRequest, QgsMessageLog,
+    Qgis, QgsDataSourceUri, QgsEditorWidgetSetup, QgsExpression, QgsFeatureRequest, QgsFieldConstraints, QgsMessageLog,
     QgsProject, QgsProviderRegistry, QgsVariantUtils, QgsVectorLayer, QgsVectorLayerUtils,
 )
 from qgis.gui import QgsAttributeForm, QgsDateTimeEdit
 from qgis.utils import iface
 
-from sgis_plugin.exporters.sgis_outputs import folder_face_details
 from sgis_plugin.gui.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
 
 
@@ -26,6 +25,16 @@ JOB_FIELDS = (
     'rev_no', 'lowtide', 'lowtide_hrs', 'zdistrict', 'date_recorded', 'recorded_by',
     'planbook_page', 'job_desc',
 )
+
+
+def make_revision_optional(layer):
+    index = layer.fields().lookupField('rev_no')
+    if index < 0:
+        return
+    layer.removeFieldConstraint(index, QgsFieldConstraints.Constraint.ConstraintNotNull)
+    expression = layer.fields().field(index).constraints().constraintExpression()
+    if ' '.join(expression.split()).lower() == 'case when "rev_no" is null then \'\' else "rev_no" end':
+        layer.setConstraintExpression(index, '')
 
 
 def configure_job_form(layer):
@@ -60,10 +69,12 @@ def configure_job_form(layer):
     layer.setEditorWidgetSetup(lowtide_index, QgsEditorWidgetSetup(
         'CheckBox', {'AllowNullState': True, 'CheckedState': True if is_boolean else 't',
                      'UncheckedState': False if is_boolean else 'f'}))
+    make_revision_optional(layer)
     layer.setEditFormConfig(config)
 
 
 def form_open(dialog, layer, feature):
+    make_revision_optional(layer)
     form = dialog
     while form is not None and not isinstance(form, QgsAttributeForm):
         form = form.parentWidget()
@@ -91,6 +102,20 @@ class JobFormController:
         self.layer = layer
         self.form = dialog
         self.initial_feature = feature
+        notice = dialog.findChild(QLabel, 'output_required_hint')
+        if notice is not None:
+            self.notice_effect = QGraphicsOpacityEffect(notice)
+            self.notice_effect.setOpacity(1.0)
+            notice.setGraphicsEffect(self.notice_effect)
+            self.notice_animation = QPropertyAnimation(self.notice_effect, b'opacity', notice)
+            self.notice_animation.setDuration(400)
+            self.notice_animation.setStartValue(1.0)
+            self.notice_animation.setEndValue(0.0)
+            self.notice_animation.finished.connect(notice.hide)
+            self.notice_timer = QTimer(notice)
+            self.notice_timer.setSingleShot(True)
+            self.notice_timer.timeout.connect(self.notice_animation.start)
+            self.notice_timer.start(10000)
         self.folder_contact = dialog.findChild(QComboBox, 'folder_name_contact')
         if self.folder_contact is None:
             raise RuntimeError('The loaded jobs UI is missing its Folder Name selector. Configure forms\\jobs_custom.ui and reopen the form.')
@@ -100,6 +125,11 @@ class JobFormController:
             value = feature['job_id']
             if not QgsVariantUtils.isNull(value):
                 self.job_id = value
+        self.status_selector = dialog.findChild(QComboBox, 'job_status_selector')
+        self.status_hint = dialog.findChild(QLabel, 'job_status_hint')
+        if self.status_selector is None or self.status_hint is None:
+            raise RuntimeError('The job form is missing its linked status selector or hint.')
+        self.status_selector.activated.connect(self.status_changed)
         self.table = dialog.findChild(QTableWidget, 'job_contacts_table')
         self.summary = dialog.findChild(QLabel, 'contact_summary')
         self.buttons = {name: dialog.findChild(QPushButton, name) for name in
@@ -107,9 +137,22 @@ class JobFormController:
                          'manage_contacts', 'refresh_contacts')}
         if self.table is None or self.summary is None or any(button is None for button in self.buttons.values()):
             raise RuntimeError('The job form is missing its contacts table or controls.')
-        contacts_group = dialog.findChild(QGroupBox, 'contactsGroup')
-        if contacts_group is not None:
-            contacts_group.parentWidget().layout().insertWidget(1, contacts_group)
+        self.pages = dialog.findChild(QTabWidget, 'pages')
+        self.abutters_table = dialog.findChild(QTableWidget, 'job_abutters_table')
+        self.abutters_summary = dialog.findChild(QLabel, 'abutters_summary')
+        self.abutters_refresh = dialog.findChild(QPushButton, 'refresh_abutters')
+        if any(widget is None for widget in (self.pages, self.abutters_table, self.abutters_summary, self.abutters_refresh)):
+            raise RuntimeError('The job form is missing its Abutters tab or controls.')
+        self.abutters_summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.abutters_table.setColumnCount(6)
+        self.abutters_table.setHorizontalHeaderLabels([
+            'Map/Block/Lot', 'Owner', 'Addressee', 'Locus Address', 'Mailing Address', 'Book / Page'])
+        self.abutters_table.verticalHeader().setVisible(False)
+        self.abutters_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column in range(6):
+            self.abutters_table.setColumnWidth(column, 180 if column in (1, 2, 3, 4) else 110)
+        self.pages.currentChanged.connect(self.abutters_tab_changed)
+        self.abutters_refresh.clicked.connect(self.refresh_abutters)
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.table.setColumnCount(5)
@@ -128,6 +171,7 @@ class JobFormController:
         self.buttons['unlink_contact'].clicked.connect(self.unlink_contact)
         self.buttons['manage_contacts'].clicked.connect(self.manage_contacts)
         self.buttons['refresh_contacts'].clicked.connect(self.refresh)
+        self.buttons['refresh_contacts'].clicked.connect(self.refresh_status)
         for field, label in (('locus_addr', 'Locus Address'), ('map_bk_lot', 'Map/Block/Lot')):
             display = dialog.findChild(QLineEdit, field + '_location')
             if display is not None:
@@ -145,16 +189,167 @@ class JobFormController:
             if date_widget is not None:
                 date_widget.setDisplayFormat('MM/dd/yyyy')
                 date_widget.setCalendarPopup(True)
-        self.refresh()
+        self.folder_contact.setEnabled(False)
+        self.status_selector.setEnabled(False)
+        for button in self.buttons.values():
+            button.setEnabled(False)
+
+    def abutters_tab_changed(self, index):
+        if self.pages.widget(index).objectName() == 'abuttersPage':
+            self.refresh_abutters()
+
+    def refresh_abutters(self):
+        if any(sip.isdeleted(widget) for widget in (self.form, self.abutters_table, self.abutters_summary)):
+            return
+        self.abutters_table.setRowCount(0)
+        try:
+            current = self.form.currentFormFeature()
+            if not current.isValid() or current.id() < 0 or current.fields().lookupField('job_id') < 0:
+                raise RuntimeError('Save the job before viewing its abutters.')
+            job_id = current['job_id']
+            if QgsVariantUtils.isNull(job_id):
+                raise RuntimeError('The displayed job has no job_id.')
+            fields = ('map_bk_lot', 'owner1', 'addressee', 'locusaddress', 'mailingaddress', 'bookpage',
+                      'own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip')
+            layer = self.get_layer('abutters', ('job_id',) + fields)
+            if self.layer.providerType() == 'postgres':
+                job_uri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
+                abutters_uri = QgsDataSourceUri(layer.dataProvider().dataSourceUri())
+                database = lambda uri: (uri.host(), uri.port(), uri.database(), uri.service(), uri.schema())
+                if layer.providerType() != 'postgres' or database(job_uri) != database(abutters_uri) or abutters_uri.table() != 'abutters':
+                    raise RuntimeError('Abutters must come from the same PostgreSQL schema and database as jobs.')
+            request = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(job_id)))
+            request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+            request.setSubsetOfAttributes(list(fields), layer.fields())
+            rows = sorted(layer.getFeatures(request), key=lambda row: (
+                self.text(row['owner1']).casefold(), self.text(row['map_bk_lot'])))
+            self.abutters_table.setRowCount(len(rows))
+            for index, row in enumerate(rows):
+                mailing = self.text(row['mailingaddress']).strip()
+                if not mailing:
+                    mailing = ', '.join(self.text(row[name]).strip() for name in
+                                        ('own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip')
+                                        if self.text(row[name]).strip())
+                values = [self.text(row[name]) for name in fields[:6]]
+                values[4] = mailing
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(value)
+                    item.setToolTip(value)
+                    self.abutters_table.setItem(index, column, item)
+            self.abutters_summary.setText('{} abutter(s) for job {}. Read-only owner information from the abutters layer.'.format(len(rows), job_id))
+        except RuntimeError as error:
+            self.abutters_table.setRowCount(0)
+            self.abutters_summary.setText(str(error))
+            QgsMessageLog.logMessage('Job abutters: {}'.format(error), 'sGIS', level=Qgis.Warning)
 
     def _widgets_alive(self):
-        widgets = [self.form, self.table, self.summary, self.folder_contact] + list(self.buttons.values())
+        widgets = [self.form, self.table, self.summary, self.folder_contact, self.status_selector, self.status_hint] + list(self.buttons.values())
         return all(widget is not None and not sip.isdeleted(widget) for widget in widgets)
+
+    def status_layer(self):
+        status = self.get_layer('job_status', ('job_id', 'highlighted_col'))
+        if self.layer.providerType() != 'postgres' or status.providerType() != 'postgres':
+            raise RuntimeError('Jobs and job_status must be PostgreSQL layers in the same database.')
+        job_uri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
+        status_uri = QgsDataSourceUri(status.dataProvider().dataSourceUri())
+        database = lambda uri: (uri.host(), uri.port(), uri.database(), uri.service())
+        if (database(job_uri) != database(status_uri) or job_uri.schema() != status_uri.schema()
+                or job_uri.table() != 'jobs' or status_uri.table() != 'job_status'):
+            raise RuntimeError('Jobs and job_status must come from the same PostgreSQL schema and database.')
+        return status
+
+    def status_rows(self, status):
+        expression = '"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))
+        request = QgsFeatureRequest().setFilterExpression(expression)
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        request.setSubsetOfAttributes(['job_id', 'highlighted_col'], status.fields())
+        rows = list(status.getFeatures(request))
+        if len(rows) > 1:
+            raise RuntimeError('Multiple job_status records exist for this job; resolve them before editing status.')
+        return rows
+
+    def validate_status_job(self):
+        if self.job_id is None or self.initial_feature.id() < 0:
+            raise RuntimeError('Save the job before editing its linked status.')
+        current = self.form.currentFormFeature()
+        if (not current.isValid() or current.id() != self.initial_feature.id()
+                or current.fields().lookupField('job_id') < 0 or current['job_id'] != self.job_id):
+            raise RuntimeError('The displayed job has changed. Reopen its form to view or edit its status.')
+
+    def refresh_status(self):
+        if not self._widgets_alive():
+            return
+        self.status_selector.setEnabled(False)
+        blocker = QSignalBlocker(self.status_selector)
+        self.status_selector.clear()
+        try:
+            self.validate_status_job()
+            status = self.status_layer()
+            rows = self.status_rows(status)
+            columns = self.status_columns(status)
+            for name in columns:
+                self.status_selector.addItem(name.replace('_', ' ').upper(), name)
+            value = None if not rows or QgsVariantUtils.isNull(rows[0]['highlighted_col']) else rows[0]['highlighted_col']
+            if value is not None and value not in columns:
+                self.status_selector.addItem('{} (NOT AN AVAILABLE COLUMN)'.format(str(value).upper()), value)
+                self.status_selector.model().item(self.status_selector.findData(value)).setEnabled(False)
+                self.status_hint.setText('The saved highlighted column is not available. Select a checkbox column.')
+            else:
+                self.status_hint.setText('Edit Job saves or discards status changes with the job. In other forms, save or discard job_status edits separately in QGIS.')
+            self.status_selector.setCurrentIndex(self.status_selector.findData(value))
+            self.status_selector.setEnabled(self.form.editable())
+        except RuntimeError as error:
+            self.status_hint.setText(str(error))
+            QgsMessageLog.logMessage('Job status: {}'.format(error), 'sGIS', level=Qgis.Warning)
+        finally:
+            del blocker
+
+    @staticmethod
+    def status_columns(status):
+        return [field.name() for field in status.fields() if field.typeName().lower() in ('bool', 'boolean')]
+
+    def status_changed(self, index):
+        if not self._widgets_alive() or not self.form.editable():
+            return
+        try:
+            self.validate_status_job()
+            status = self.status_layer()
+            rows = self.status_rows(status)
+            value = self.status_selector.itemData(index)
+            columns = self.status_columns(status)
+            if value not in columns:
+                raise RuntimeError('Select an available job_status checkbox column.')
+            if rows and rows[0]['highlighted_col'] == value:
+                return
+            if not status.isEditable() and not status.startEditing():
+                raise RuntimeError('Could not start editing job_status.')
+            status.beginEditCommand('Change highlighted job status')
+            try:
+                if rows:
+                    success = status.changeAttributeValue(rows[0].id(), status.fields().lookupField('highlighted_col'), value)
+                else:
+                    feature = QgsVectorLayerUtils.createFeature(status)
+                    feature['job_id'] = self.job_id
+                    feature['highlighted_col'] = value
+                    success = status.addFeature(feature)
+                if not success:
+                    raise RuntimeError('Could not update job_status. Check its fields and edit permissions.')
+            except Exception:
+                status.destroyEditCommand()
+                raise
+            status.endEditCommand()
+        except RuntimeError as error:
+            QgsMessageLog.logMessage('Job status: {}'.format(error), 'sGIS', level=Qgis.Warning)
+            QMessageBox.warning(self.dialog, 'Job Status', str(error))
+        finally:
+            self.refresh_status()
 
     def install_validation(self, form):
         if form is None or sip.isdeleted(form) or not self._widgets_alive():
             return
         self.refresh()
+        self.refresh_status()
+        self.form.editableChanged.connect(self.refresh_status)
         buttons = form.findChild(QDialogButtonBox)
         if buttons is None:
             # Embedded relation preview forms inside Identify Results do not own a QDialogButtonBox.
@@ -172,6 +367,7 @@ class JobFormController:
 
         def accept():
             if form.editable():
+                from sgis_plugin.exporters.sgis_outputs import folder_face_details
                 try:
                     folder_face_details(form.currentFormFeature())
                 except RuntimeError as error:
@@ -208,7 +404,7 @@ class JobFormController:
             raise RuntimeError('Exactly one valid {} layer is required.'.format(name))
         layer = layers[0]
         if layer.subsetString():
-            raise RuntimeError('Clear the {} layer filter to manage job contacts.'.format(name))
+            raise RuntimeError('Clear the {} layer filter before using the job form.'.format(name))
         missing = [field for field in fields if layer.fields().lookupField(field) < 0]
         if missing:
             raise RuntimeError('The {} layer is missing fields: {}.'.format(name, ', '.join(missing)))
@@ -221,7 +417,21 @@ class JobFormController:
 
     def job_links(self, links):
         expression = '"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))
-        return list(links.getFeatures(QgsFeatureRequest().setFilterExpression(expression)))
+        request = QgsFeatureRequest().setFilterExpression(expression)
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        return list(links.getFeatures(request))
+
+    @staticmethod
+    def linked_contacts(contacts, rows):
+        contact_ids = {row['contact_id'] for row in rows if not QgsVariantUtils.isNull(row['contact_id'])}
+        if not contact_ids:
+            return {}
+        expression = '"contact_id" IN ({})'.format(', '.join(
+            QgsExpression.quotedValue(contact_id) for contact_id in contact_ids))
+        request = QgsFeatureRequest().setFilterExpression(expression)
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        request.setSubsetOfAttributes(['contact_id', 'contact_name', 'contact_role', 'email', 'phone'], contacts.fields())
+        return {feature['contact_id']: feature for feature in contacts.getFeatures(request)}
 
     def verify_link_targets(self, links, contacts, contact_id):
         if any(layer.providerType() != 'postgres' for layer in (self.layer, contacts, links)):
@@ -344,16 +554,16 @@ class JobFormController:
             return
         self.table.setRowCount(0)
         self.summary.setStyleSheet('color: #e3b341; background: #292211; padding: 12px; border-radius: 6px;')
-        self.refresh_folder_contacts({}, [])
         if self.job_id is None:
+            self.refresh_folder_contacts({}, [])
             self.summary.setText('Save the job before managing its contacts.')
             for button in self.buttons.values():
                 button.setEnabled(False)
             return
         try:
             contacts, links = self.layers()
-            contact_by_id = {feature['contact_id']: feature for feature in contacts.getFeatures()}
             rows = self.job_links(links)
+            contact_by_id = self.linked_contacts(contacts, rows)
             self.refresh_folder_contacts(contact_by_id, rows)
             client_links = [link for link in rows
                             if not QgsVariantUtils.isNull(link['is_client']) and bool(link['is_client'])]
@@ -398,6 +608,7 @@ class JobFormController:
             for button in self.buttons.values():
                 button.setEnabled(True)
         except RuntimeError as error:
+            self.refresh_folder_contacts({}, [])
             self.summary.setText(str(error))
             QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
             for button in self.buttons.values():

@@ -55,13 +55,12 @@ def folder_face_contacts(job):
     missing_fields = [name for name in fields if job.fields().lookupField(name) < 0]
     if missing_fields:
         raise RuntimeError('The jobs layer is missing fields: {}. Review the folder-label migration and reload the layer fields.'.format(', '.join(missing_fields)))
-    missing = [name for name in fields if QgsVariantUtils.isNull(job[name]) or not str(job[name]).strip()]
+    required = ('job_id', 'job_number', 'folder_contact_id', 'folder_type', 'job_type', 'job_subtype')
+    missing = [name for name in required if QgsVariantUtils.isNull(job[name]) or not str(job[name]).strip()]
     if missing:
         labels = ['Folder Name (select a linked job contact)' if name == 'folder_contact_id' else name
                   for name in missing]
         raise FolderFaceNeedsEditing('Complete the folder label fields before saving or generating a label: {}.'.format(', '.join(labels)))
-    if str(job['date_due']) == '1900-01-01':
-        raise FolderFaceNeedsEditing('Enter a valid due date for the folder label.')
     contacts = _folder_face_layer('contacts', ('contact_id', 'contact_name'))
     links = _folder_face_layer('job_contacts', ('job_id', 'contact_id', 'is_client'))
     contacts_by_id = {contact['contact_id']: contact for contact in contacts.getFeatures()}
@@ -244,13 +243,15 @@ class sgis_printFolderLabel(object):
             return
 
         jobNo = attribs['job_number']
-        map_bk_lot = str(attribs['map_bk_lot'])
+        map_bk_lot = '' if QgsVariantUtils.isNull(attribs['map_bk_lot']) else str(attribs['map_bk_lot'])
         mbl = map_bk_lot.split('-')
         if len(mbl) == 2:
             map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
         elif len(mbl) == 3:
             map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0') + '-' + mbl[2].lstrip('0')
-        date_due = attribs['date_due']
+        date_due = '' if QgsVariantUtils.isNull(attribs['date_due']) else attribs['date_due']
+        if str(date_due) == '1900-01-01':
+            date_due = ''
         if hasattr(date_due, 'toPyDate'):
             date_due = date_due.toPyDate()
 
@@ -270,8 +271,8 @@ class sgis_printFolderLabel(object):
         ws['A2'] = 'c/o: ' + primaryContact if folderName != primaryContact else ''
         ws['A3'] = ''
         ws['B1'] = attribs['folder_type']
-        ws['A6'] = attribs['locus_addr']
-        ws['A7'] = str(attribs['town']).upper()
+        ws['A6'] = '' if QgsVariantUtils.isNull(attribs['locus_addr']) else attribs['locus_addr']
+        ws['A7'] = '' if QgsVariantUtils.isNull(attribs['town']) else str(attribs['town']).upper()
         ws['A10'] = map_bk_lot
         ws['A12'] = '{} | {}'.format(attribs['job_type'], attribs['job_subtype'])
         ws['A15'] = jobNo
@@ -335,6 +336,8 @@ class sgis_printYellowSheet(object):
                 raise RuntimeError('Missing YellowSheet fields: {}. Review sql\\add_job_yellowsheet_fields.sql and reload the layer fields.'.format(
                     ', '.join(missing_fields)))
             date_due = excel_value(attribs, 'date_due')
+            if str(date_due) == '1900-01-01':
+                date_due = ''
             jobNo = str(attribs['job_number'])
             revNo = excel_value(attribs, 'rev_no')
             folderName = str(folder_contact['contact_name']).strip()
@@ -356,7 +359,7 @@ class sgis_printYellowSheet(object):
             lowtide_hrs = excel_value(attribs, 'lowtide_hrs') if lowtide else ''
             zoning_district = excel_value(attribs, 'zdistrict')
             town = excel_value(attribs, 'town')
-            map_bk_lot = str(attribs['map_bk_lot'])
+            map_bk_lot = str(excel_value(attribs, 'map_bk_lot'))
             mbl = map_bk_lot.split('-')
             if len(mbl) == 2:
                 map_bk_lot = 'Map ' + mbl[0].lstrip('0') + ', Lot ' + mbl[1].lstrip('0')
