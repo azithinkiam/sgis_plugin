@@ -26,7 +26,7 @@ class JobStatusEditSession:
         if not self.layer.isEditable():
             return
         if accepted:
-            if not self.layer.commitChanges():
+            if not self.layer.commitChanges(True):
                 raise RuntimeError('The job was saved, but job_status could not be saved: {}. '
                                    'Review the job_status edit session before retrying; contacts edits have not been saved by Edit Job.'.format(
                                        '; '.join(self.layer.commitErrors())))

@@ -82,6 +82,24 @@ class Selector:
         self.enabled = False
         self.current = -1
         self.item_model = Mock()
+        self.item_roles = {}
+        self.properties = {}
+        self.widget_style = Mock()
+
+    def setItemData(self, index, value, role):
+        self.item_roles[(index, role)] = value
+
+    def setProperty(self, name, value):
+        self.properties[name] = value
+
+    def property(self, name):
+        return self.properties.get(name)
+
+    def style(self):
+        return self.widget_style
+
+    def update(self):
+        pass
 
     def model(self):
         return self.item_model
@@ -94,6 +112,9 @@ class Selector:
 
     def addItem(self, label, value):
         self.items.append((label, value))
+
+    def count(self):
+        return len(self.items)
 
     def itemData(self, index):
         return self.items[index][1] if 0 <= index < len(self.items) else None
@@ -241,6 +262,33 @@ class JobStatusFormTests(unittest.TestCase):
         self.assertEqual([item[0] for item in selector.items], ['ACTIVE', 'DRONE', 'FIELD WORK'])
         self.assertEqual(selector.itemData(selector.current), 'field_work')
         self.assertTrue(selector.enabled)
+        self.assertEqual(selector.property('statusColor'), 'green')
+        self.assertIn((2, self.module.Qt.ItemDataRole.BackgroundRole), selector.item_roles)
+        self.assertIn((2, self.module.Qt.ItemDataRole.ForegroundRole), selector.item_roles)
+
+    def test_status_dropdown_colors_match_web_tracker_palette(self):
+        self.module.QColor.side_effect = lambda value: value
+        self.status.fields.return_value.extend([
+            Field('schedule_chris', 'boolean'), Field('chris_2nd_visit', 'boolean'),
+            Field('res_dept', 'boolean'), Field('res_dept_2', 'boolean'),
+            Field('cad', 'boolean'), Field('cad_changes', 'boolean'),
+            Field('review_by_nick', 'boolean'), Field('nicholas_review_2', 'boolean'),
+            Field('invoicing', 'boolean'), Field('back_to_cad_or_research', 'boolean')])
+        self.controller.refresh_status()
+        selector = self.controller.status_selector
+        for name, color in self.module.STATUS_COLORS.items():
+            index = selector.findData(name)
+            self.assertGreaterEqual(index, 0, name)
+            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.BackgroundRole)], color[1])
+            self.assertEqual(selector.item_roles[(index, self.module.Qt.ItemDataRole.ForegroundRole)], color[2])
+            self.assertEqual(color[2], '#c9d1d9')
+        self.assertEqual(selector.property('statusColor'), 'green')
+        self.rows[0]['highlighted_col'] = 'cad'
+        self.controller.refresh_status()
+        self.assertEqual(selector.property('statusColor'), 'pink')
+        self.rows[0]['highlighted_col'] = 'active'
+        self.controller.refresh_status()
+        self.assertEqual(selector.property('statusColor'), '')
 
     def test_unknown_value_is_preserved_and_explained(self):
         self.rows[0]['highlighted_col'] = 'old_column'

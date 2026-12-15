@@ -2397,7 +2397,7 @@ class sgis_editJob(object):
                     return
                 status_session.finish(edited)
                 if edited:
-                    if contacts.isEditable() and not contacts.commitChanges():
+                    if contacts.isEditable() and not contacts.commitChanges(True):
                         raise RuntimeError('Could not save contact changes: ' + '; '.join(contacts.commitErrors()))
                     QgsMessageLog.logMessage('JobNo:' + parcel["job_number"] + ' has been modified and saved.',
                                              'sGIS', level=Qgis.Info)
@@ -2466,7 +2466,7 @@ class sgis_editJob(object):
             return
 
         self.iface.setActiveLayer(self.vl)
-        if self.vl.isEditable() and not self.vl.commitChanges():
+        if self.vl.isEditable() and not self.vl.commitChanges(True):
             QMessageBox.critical(self.iface.mainWindow(), 'Edit Job',
                                  'Could not save job changes: ' + '; '.join(self.vl.commitErrors()))
             return None

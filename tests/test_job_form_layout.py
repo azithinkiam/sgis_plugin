@@ -27,6 +27,9 @@ class JobFormLayoutTests(unittest.TestCase):
         self.assertIsNotNone(tabs[0].find(".//widget[@name='yellowSheetGroup']"))
         self.assertIsNotNone(tabs[0].find(".//widget[@name='contactsGroup']"))
         self.assertIsNone(tabs[0].find(".//widget[@name='status']"))
+        content = tabs[0].find(".//layout[@name='jobContentLayout']")
+        self.assertEqual([item.find('widget').get('name') for item in content.findall('item')],
+                         ['middleSection', 'contactsGroup', 'yellowSheetGroup'])
 
     def test_field_bindings_and_contact_controls_are_preserved(self):
         names = [widget.get('name') for widget in self.root.iter('widget')]
@@ -83,23 +86,19 @@ class JobFormLayoutTests(unittest.TestCase):
         from unittest.mock import Mock
         from PySide6 import QtWidgets
         module = load_form()
+        module.sip.isdeleted.return_value = False
         for name in ('QComboBox', 'QLabel', 'QLineEdit', 'QPushButton', 'QTableWidget', 'QTabWidget', 'QHeaderView'):
             setattr(module, name, getattr(QtWidgets, name))
         from PySide6 import QtCore
         module.Qt = QtCore.Qt
-        module.QTimer = QtCore.QTimer
-        module.QPropertyAnimation = QtCore.QPropertyAnimation
-        module.QGraphicsOpacityEffect = QtWidgets.QGraphicsOpacityEffect
         module.QgsDateTimeEdit = QgsDateTimeEdit
+        form.editable = lambda: False
         controller = module.JobFormController(form, Mock(), None)
         self.assertIsNotNone(controller.status_selector)
         self.assertIsNotNone(controller.status_hint)
         self.assertIsNotNone(controller.abutters_table)
-        self.assertEqual(controller.notice_timer.interval(), 10000)
-        self.assertTrue(controller.notice_timer.isSingleShot())
-        self.assertEqual(controller.notice_animation.duration(), 400)
-        self.assertEqual(controller.notice_animation.startValue(), 1.0)
-        self.assertEqual(controller.notice_animation.endValue(), 0.0)
+        self.assertFalse(controller.folder_required_label.property('requiredMissing'))
+        self.assertFalse(controller.buttons['primary_contact'].property('requiredMissing'))
         form.findChild(QComboBox, 'job_status_selector').addItem('BACK TO CAD OR RESEARCH')
         form.findChild(QComboBox, 'folder_name_contact').addItem('A long client organization name for the folder label')
         form.findChild(QLabel, 'contact_summary').setText('CLIENT: Example Client | Folder Name: Example Client | 4 linked contacts')
@@ -128,12 +127,25 @@ class JobFormLayoutTests(unittest.TestCase):
             group = scroll.widget().findChild(type(form), name)
             self.assertIsNotNone(group)
             self.assertTrue(group.isVisible())
-        controller.notice_timer.stop()
-        controller.notice_timer.timeout.emit()
-        controller.notice_animation.setCurrentTime(400)
-        app.processEvents()
-        self.assertTrue(form.findChild(QLabel, 'output_required_hint').isHidden())
-        self.assertEqual(controller.notice_effect.opacity(), 0.0)
+        for name in ('job_number', 'folder_type', 'job_type', 'job_subtype'):
+            editor = form.findChild(QLineEdit, name)
+            label = form.findChild(QLabel, 'label_' + name)
+            self.assertTrue(editor.property('requiredMissing'))
+            self.assertFalse(label.property('requiredMissing'))
+            editor.setText('Completed')
+            self.assertFalse(editor.property('requiredMissing'))
+            editor.setText('   ')
+            self.assertTrue(editor.property('requiredMissing'))
+        folder_label = form.findChild(QLabel, 'label_folder_contact_id')
+        controller.folder_contacts_loaded = True
+        controller.refresh_required_highlights()
+        self.assertTrue(controller.folder_contact.property('requiredMissing'))
+        self.assertFalse(folder_label.property('requiredMissing'))
+        controller.folder_contact.addItem('Valid contact', 3)
+        controller.folder_contact.setCurrentIndex(controller.folder_contact.count() - 1)
+        self.assertFalse(controller.folder_contact.property('requiredMissing'))
+        controller.folder_contact.setCurrentIndex(-1)
+        self.assertTrue(controller.folder_contact.property('requiredMissing'))
 
 
 if __name__ == '__main__':

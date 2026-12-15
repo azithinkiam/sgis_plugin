@@ -1,22 +1,20 @@
 import os
 from decimal import Decimal, InvalidOperation
-
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QPropertyAnimation, QSignalBlocker, Qt, QTimer
-from qgis.PyQt.QtGui import QBrush, QColor
+from qgis.PyQt.QtCore import QSignalBlocker, Qt, QTimer
+from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QKeySequence, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsOpacityEffect, QGroupBox, QHeaderView,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QShortcut, QSizePolicy, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 from qgis.core import (
-    Qgis, QgsDataSourceUri, QgsEditorWidgetSetup, QgsExpression, QgsFeatureRequest, QgsFieldConstraints, QgsMessageLog,
-    QgsProject, QgsProviderRegistry, QgsVariantUtils, QgsVectorLayer, QgsVectorLayerUtils,
+    Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDataSourceUri, QgsEditorWidgetSetup,
+    QgsExpression, QgsFeatureRequest, QgsFieldConstraints, QgsGeometry, QgsMessageLog,
+    QgsProject, QgsProviderRegistry, QgsUnitTypes, QgsVariantUtils, QgsVectorLayer, QgsVectorLayerUtils,
 )
-from qgis.gui import QgsAttributeForm, QgsDateTimeEdit
+from qgis.gui import QgsAttributeForm, QgsDateTimeEdit, QgsMapCanvas, QgsRubberBand
 from qgis.utils import iface
-
 from sgis_plugin.gui.form_initializers.sgis_contact_form import CONTACT_DETAIL_FIELDS
-
 
 JOB_FIELDS = (
     'job_id', 'job_number', 'status', 'notes', 'locus_addr', 'state_id', 'map_bk_lot',
@@ -25,7 +23,6 @@ JOB_FIELDS = (
     'rev_no', 'lowtide', 'lowtide_hrs', 'zdistrict', 'date_recorded', 'recorded_by',
     'planbook_page', 'job_desc',
 )
-
 
 def make_revision_optional(layer):
     index = layer.fields().lookupField('rev_no')
@@ -36,7 +33,6 @@ def make_revision_optional(layer):
     if ' '.join(expression.split()).lower() == 'case when "rev_no" is null then \'\' else "rev_no" end':
         layer.setConstraintExpression(index, '')
 
-
 def configure_job_form(layer):
     if layer.isEditable():
         raise RuntimeError('Save or discard jobs layer edits before configuring the job form.')
@@ -44,7 +40,6 @@ def configure_job_form(layer):
     if missing:
         raise RuntimeError('The jobs layer is missing fields: {}.'.format(', '.join(missing)))
     from ...resource_paths import FORMS_ROOT
-
     ui_path = os.path.join(FORMS_ROOT, 'jobs_custom.ui')
     if not os.path.isfile(ui_path):
         raise RuntimeError('Job form not found: {}'.format(ui_path))
@@ -58,20 +53,15 @@ def configure_job_form(layer):
     JobFormController.get_layer('contacts', ('contact_id', 'contact_name'))
     for name in JOB_FIELDS:
         if name not in ('job_id', 'date_due', 'date_recorded', 'lowtide'):
-            layer.setEditorWidgetSetup(layer.fields().lookupField(name),
-                                       QgsEditorWidgetSetup('TextEdit', {'IsMultiline': name in ('notes', 'job_desc')}))
+            layer.setEditorWidgetSetup(layer.fields().lookupField(name), QgsEditorWidgetSetup('TextEdit', {'IsMultiline': name in ('notes', 'job_desc')}))
     layer.setFieldAlias(layer.fields().lookupField('folder_contact_id'), 'Folder Name')
     for name in ('date_due', 'date_recorded'):
-        layer.setEditorWidgetSetup(layer.fields().lookupField(name), QgsEditorWidgetSetup(
-            'DateTime', {'display_format': 'MM/dd/yyyy', 'calendar_popup': True, 'allow_null': True}))
+        layer.setEditorWidgetSetup(layer.fields().lookupField(name), QgsEditorWidgetSetup('DateTime', {'display_format': 'MM/dd/yyyy', 'calendar_popup': True, 'allow_null': True}))
     lowtide_index = layer.fields().lookupField('lowtide')
     is_boolean = layer.fields().field(lowtide_index).typeName().lower() in ('bool', 'boolean')
-    layer.setEditorWidgetSetup(lowtide_index, QgsEditorWidgetSetup(
-        'CheckBox', {'AllowNullState': True, 'CheckedState': True if is_boolean else 't',
-                     'UncheckedState': False if is_boolean else 'f'}))
+    layer.setEditorWidgetSetup(lowtide_index, QgsEditorWidgetSetup('CheckBox', {'AllowNullState': True, 'CheckedState': True if is_boolean else 't', 'UncheckedState': False if is_boolean else 'f'}))
     make_revision_optional(layer)
     layer.setEditFormConfig(config)
-
 
 def form_open(dialog, layer, feature):
     make_revision_optional(layer)
@@ -84,75 +74,80 @@ def form_open(dialog, layer, feature):
         raise RuntimeError('Cannot find the QGIS attribute form containing the custom job form.')
     parent = form.parentWidget()
     while parent is not None:
-        # QGIS disables custom UIs here but still invokes the layer initializer.
         if parent.inherits('QgsFixAttributeDialog'):
-            QgsMessageLog.logMessage(
-                'Job paste attribute correction: using QGIS controls; custom job validation runs on the final job form.',
-                'sGIS', level=Qgis.Info)
+            QgsMessageLog.logMessage('Job paste attribute correction: using QGIS controls; custom job validation runs on the final job form.', 'sGIS', level=Qgis.Info)
             return
         parent = parent.parentWidget()
     controller = JobFormController(form, layer, feature)
     form._sgis_job_form_controller = controller
     QTimer.singleShot(0, lambda f=form, c=controller: c.install_validation(f))
 
-
 class JobFormController:
     def __init__(self, dialog, layer, feature):
-        self.dialog = dialog
-        self.layer = layer
-        self.form = dialog
-        self.initial_feature = feature
-        notice = dialog.findChild(QLabel, 'output_required_hint')
-        if notice is not None:
-            self.notice_effect = QGraphicsOpacityEffect(notice)
-            self.notice_effect.setOpacity(1.0)
-            notice.setGraphicsEffect(self.notice_effect)
-            self.notice_animation = QPropertyAnimation(self.notice_effect, b'opacity', notice)
-            self.notice_animation.setDuration(400)
-            self.notice_animation.setStartValue(1.0)
-            self.notice_animation.setEndValue(0.0)
-            self.notice_animation.finished.connect(notice.hide)
-            self.notice_timer = QTimer(notice)
-            self.notice_timer.setSingleShot(True)
-            self.notice_timer.timeout.connect(self.notice_animation.start)
-            self.notice_timer.start(10000)
-        self.folder_contact = dialog.findChild(QComboBox, 'folder_name_contact')
-        if self.folder_contact is None:
-            raise RuntimeError('The loaded jobs UI is missing its Folder Name selector. Configure forms\\jobs_custom.ui and reopen the form.')
-        self.folder_contact.currentIndexChanged.connect(self.folder_contact_changed)
+        self.dialog, self.layer, self.form, self.initial_feature = dialog, layer, dialog, feature
         self.job_id = None
         if feature and feature.isValid() and feature.fields().lookupField('job_id') >= 0:
             value = feature['job_id']
             if not QgsVariantUtils.isNull(value):
                 self.job_id = value
+        self.job_id_badge = dialog.findChild(QLabel, 'job_id_badge')
+        if self.job_id_badge is not None:
+            self.job_id_badge.setText(f'Job ID: {self.job_id}' if self.job_id is not None else 'Job ID: New')
+        self.folder_contact = dialog.findChild(QComboBox, 'folder_name_contact')
+        if self.folder_contact is None:
+            raise RuntimeError('The loaded jobs UI is missing its Folder Name selector. Configure forms\\jobs_custom.ui and reopen the form.')
+        self.folder_contact.currentIndexChanged.connect(self.folder_contact_changed)
         self.status_selector = dialog.findChild(QComboBox, 'job_status_selector')
-        self.status_hint = dialog.findChild(QLabel, 'job_status_hint')
-        if self.status_selector is None or self.status_hint is None:
-            raise RuntimeError('The job form is missing its linked status selector or hint.')
+        if self.status_selector is None:
+            raise RuntimeError('The job form is missing its linked status selector.')
         self.status_selector.activated.connect(self.status_changed)
         self.table = dialog.findChild(QTableWidget, 'job_contacts_table')
         self.summary = dialog.findChild(QLabel, 'contact_summary')
-        self.buttons = {name: dialog.findChild(QPushButton, name) for name in
-                        ('link_contact', 'create_contact', 'primary_contact', 'contact_role_button', 'unlink_contact',
-                         'manage_contacts', 'refresh_contacts')}
-        if self.table is None or self.summary is None or any(button is None for button in self.buttons.values()):
+        self.buttons = {name: dialog.findChild(QPushButton, name) for name in ('link_contact', 'create_contact', 'primary_contact', 'contact_role_button', 'unlink_contact', 'manage_contacts', 'refresh_contacts')}
+        if self.table is None or self.summary is None or any(b is None for b in self.buttons.values()):
             raise RuntimeError('The job form is missing its contacts table or controls.')
+        self._init_editable_combos()
+        self.required_widgets = {}
+        for name in ('job_number', 'folder_type', 'job_type', 'job_subtype'):
+            w = dialog.findChild((QLineEdit, QComboBox), name)
+            if w is not None:
+                self.required_widgets[name] = w
+                (w.textChanged if isinstance(w, QLineEdit) else w.currentTextChanged).connect(self.refresh_required_highlights)
+        self.folder_contacts_loaded = False
+        self.folder_contact.currentIndexChanged.connect(self.refresh_required_highlights)
+        self.refresh_required_highlights()
+        self.set_required_missing(self.buttons['primary_contact'], False)
+        self.fill_geom_btn = dialog.findChild(QPushButton, 'fill_from_geometry')
+        if self.fill_geom_btn is not None:
+            self.fill_geom_btn.clicked.connect(self.fill_from_geometry)
         self.pages = dialog.findChild(QTabWidget, 'pages')
+        self.abutters_page = dialog.findChild(QWidget, 'abuttersPage')
         self.abutters_table = dialog.findChild(QTableWidget, 'job_abutters_table')
         self.abutters_summary = dialog.findChild(QLabel, 'abutters_summary')
         self.abutters_refresh = dialog.findChild(QPushButton, 'refresh_abutters')
-        if any(widget is None for widget in (self.pages, self.abutters_table, self.abutters_summary, self.abutters_refresh)):
+        self.zoom_all_abutters_btn = dialog.findChild(QPushButton, 'zoom_all_abutters')
+        self.zoom_abutter_btn = dialog.findChild(QPushButton, 'zoom_to_abutter')
+        self.pan_subject_btn = dialog.findChild(QPushButton, 'pan_to_subject')
+        self.refresh_preview_btn = dialog.findChild(QPushButton, 'refresh_preview')
+        self._subject_band = None
+        self._abutter_band = None
+        self._abutter_geoms = {}
+        self.abutter_canvas = self._ensure_abutter_canvas(dialog)
+        if any(w is None for w in (self.pages, self.abutters_table, self.abutters_summary, self.abutters_refresh)):
             raise RuntimeError('The job form is missing its Abutters tab or controls.')
         self.abutters_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.abutters_table.setColumnCount(6)
-        self.abutters_table.setHorizontalHeaderLabels([
-            'Map/Block/Lot', 'Owner', 'Addressee', 'Locus Address', 'Mailing Address', 'Book / Page'])
+        self.abutters_table.setHorizontalHeaderLabels(['Map/Block/Lot', 'Owner', 'Addressee', 'Locus Address', 'Mailing Address', 'Book / Page'])
         self.abutters_table.verticalHeader().setVisible(False)
         self.abutters_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column in range(6):
-            self.abutters_table.setColumnWidth(column, 180 if column in (1, 2, 3, 4) else 110)
+        for col in range(6):
+            self.abutters_table.setColumnWidth(col, 180 if col in (1, 2, 3, 4) else 110)
         self.pages.currentChanged.connect(self.abutters_tab_changed)
         self.abutters_refresh.clicked.connect(self.refresh_abutters)
+        self.abutters_table.itemSelectionChanged.connect(self.abutter_selection_changed)
+        for btn, fn in ((self.zoom_all_abutters_btn, self.zoom_to_all_abutters), (self.zoom_abutter_btn, self.zoom_to_selected_abutter), (self.pan_subject_btn, self.pan_to_subject), (self.refresh_preview_btn, self.setup_abutter_preview_canvas)):
+            if btn is not None:
+                btn.clicked.connect(fn)
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.table.setColumnCount(5)
@@ -160,10 +155,10 @@ class JobFormController:
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(30)
         header = self.table.horizontalHeader()
-        for column in (0, 2, 4):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
-        for column in (1, 3):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        for col in (0, 2, 4):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        for col in (1, 3):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
         self.buttons['link_contact'].clicked.connect(self.link_contact)
         self.buttons['create_contact'].clicked.connect(self.create_contact)
         self.buttons['primary_contact'].clicked.connect(self.set_primary)
@@ -172,36 +167,165 @@ class JobFormController:
         self.buttons['manage_contacts'].clicked.connect(self.manage_contacts)
         self.buttons['refresh_contacts'].clicked.connect(self.refresh)
         self.buttons['refresh_contacts'].clicked.connect(self.refresh_status)
-        for field, label in (('locus_addr', 'Locus Address'), ('map_bk_lot', 'Map/Block/Lot')):
-            display = dialog.findChild(QLineEdit, field + '_location')
-            if display is not None:
-                editor = dialog.findChild(QLineEdit, field)
-                if editor is None:
-                    raise RuntimeError('The job form is missing its bound {} editor.'.format(label))
-                editor.textChanged.connect(display.setText)
-                display.setText(editor.text())
         for name in ('area', 'perimeter'):
-            widget = dialog.findChild(QLineEdit, name)
-            if widget is not None:
-                self.format_measurement(widget)
+            w = dialog.findChild(QLineEdit, name)
+            if w is not None:
+                self.format_measurement(w)
         for name in ('date_due', 'date_recorded'):
-            date_widget = dialog.findChild(QgsDateTimeEdit, name)
-            if date_widget is not None:
-                date_widget.setDisplayFormat('MM/dd/yyyy')
-                date_widget.setCalendarPopup(True)
+            dw = dialog.findChild(QgsDateTimeEdit, name)
+            if dw is not None:
+                dw.setDisplayFormat('MM/dd/yyyy')
+                dw.setCalendarPopup(True)
         self.folder_contact.setEnabled(False)
         self.status_selector.setEnabled(False)
-        for button in self.buttons.values():
-            button.setEnabled(False)
+        for b in self.buttons.values():
+            b.setEnabled(False)
+        self.form.destroyed.connect(self._cleanup_rubber_bands)
+
+    @staticmethod
+    def _ensure_abutter_canvas(dialog):
+        existing = dialog.findChild(QgsMapCanvas, 'abutter_preview_canvas')
+        if existing is not None:
+            existing.setMinimumHeight(230)
+            existing.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            return existing
+        placeholder = dialog.findChild(QWidget, 'abutter_preview_canvas')
+        group = dialog.findChild(QGroupBox, 'abutterPreviewGroup') or next((b for b in dialog.findChildren(QGroupBox) if 'Preview' in b.title()), None)
+        canvas = QgsMapCanvas(group or dialog)
+        canvas.setObjectName('abutter_preview_canvas')
+        canvas.setMinimumHeight(230)
+        canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        if placeholder is not None and placeholder.parentWidget() is not None:
+            if placeholder.parentWidget().layout() is not None:
+                placeholder.parentWidget().layout().replaceWidget(placeholder, canvas)
+            placeholder.hide()
+            placeholder.deleteLater()
+        elif group is not None:
+            if group.layout() is None:
+                group.setLayout(QVBoxLayout(group))
+            group.layout().addWidget(canvas, 1)
+        return canvas
+
+    def _cleanup_rubber_bands(self):
+        for band in (self._subject_band, self._abutter_band):
+            if band is not None and not sip.isdeleted(band):
+                band.reset()
+
+    def _init_editable_combos(self):
+        defaults = {'state': ['ME', 'NH', 'MA', 'VT', 'CT', 'RI']}
+        for field in ('folder_type', 'job_type', 'state'):
+            combo = self.dialog.findChild(QComboBox, field)
+            if combo is None:
+                continue
+            values = set(defaults.get(field, []))
+            idx = self.layer.fields().lookupField(field)
+            if idx >= 0:
+                values.update(self.text(v).strip() for v in self.layer.uniqueValues(idx) if self.text(v).strip())
+            blocker = QSignalBlocker(combo)
+            cur = combo.currentText()
+            combo.clear()
+            combo.addItem('')
+            combo.addItems(sorted(values, key=str.casefold))
+            combo.setCurrentText(cur)
+            del blocker
+
+    @staticmethod
+    def set_required_missing(widget, missing):
+        if widget is None or sip.isdeleted(widget):
+            return
+        widget.setProperty('requiredMissing', missing)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+        widget.update()
+
+    def refresh_required_highlights(self, *_):
+        for w in self.required_widgets.values():
+            if not sip.isdeleted(w):
+                txt = w.currentText().strip() if isinstance(w, QComboBox) else w.text().strip()
+                self.set_required_missing(w, not bool(txt))
+        self.set_required_missing(self.folder_contact, self.folder_contacts_loaded and QgsVariantUtils.isNull(self.folder_contact.currentData()))
+
+    @staticmethod
+    def _status_category(col):
+        n = (col or '').lower()
+        if any(k in n for k in ('closed', 'complete', 'archived', 'billed', 'cancel')):
+            return 'closed'
+        if any(k in n for k in ('review', 'prelim', 'hold', 'pending', 'wait', 'draft')):
+            return 'pending'
+        return 'active'
+
+    @classmethod
+    def _status_icon(cls, col):
+        colors = {'active': '#3fb950', 'pending': '#d29922', 'closed': '#8b949e'}
+        pm = QPixmap(10, 10)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor(colors[cls._status_category(col)]))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(1, 1, 8, 8)
+        p.end()
+        return QIcon(pm)
+
+    def _apply_status_style(self, col):
+        self.status_selector.setProperty('statusCategory', self._status_category(col) if col else '')
+        self.status_selector.style().unpolish(self.status_selector)
+        self.status_selector.style().polish(self.status_selector)
+        self.status_selector.update()
+
+    def fill_from_geometry(self):
+        if not self.form.editable():
+            QMessageBox.information(self.dialog, 'Spatial Auto-Fill', 'Enable editing on the jobs layer first.')
+            return
+        feature = self.form.currentFormFeature()
+        geom = feature.geometry() if feature.isValid() else QgsGeometry()
+        if geom.isNull() or geom.isEmpty():
+            QMessageBox.warning(self.dialog, 'Spatial Auto-Fill', 'This job feature has no geometry.')
+            return
+        da = QgsDistanceArea()
+        da.setSourceCrs(self.layer.crs(), QgsProject.instance().transformContext())
+        da.setEllipsoid(QgsProject.instance().ellipsoid())
+        self._set_field_value('area', f"{da.convertAreaMeasurement(da.measureArea(geom), QgsUnitTypes.AreaUnit.AreaAcres):.2f}")
+        self._set_field_value('perimeter', f"{da.convertLengthMeasurement(da.measurePerimeter(geom), QgsUnitTypes.DistanceUnit.DistanceFeet):.2f}")
+        pt = QgsCoordinateTransform(self.layer.crs(), QgsCoordinateReferenceSystem('EPSG:4326'), QgsProject.instance()).transform(geom.pointOnSurface().asPoint())
+        self._set_field_value('lat_lon', f'{pt.y():.6f}, {pt.x():.6f}')
+        parcel_layers = QgsProject.instance().mapLayersByName('parcels')
+        if len(parcel_layers) == 1 and isinstance(parcel_layers[0], QgsVectorLayer):
+            parcels = parcel_layers[0]
+            sg = QgsGeometry(geom)
+            sg.transform(QgsCoordinateTransform(self.layer.crs(), parcels.crs(), QgsProject.instance()))
+            matches = [p for p in parcels.getFeatures(QgsFeatureRequest().setFilterRect(sg.boundingBox())) if p.geometry().intersects(sg)]
+            if matches:
+                best = max(matches, key=lambda p: p.geometry().intersection(sg).area())
+                fmap = {'map_bk_lot': ('map_bk_lot', 'mbl', 'parcel_id'), 'town': ('town', 'municipality', 'city'), 'county': ('county',), 'state': ('state',), 'zip': ('zip', 'zipcode', 'zip_code'), 'locus_addr': ('locus_addr', 'locusaddress', 'address', 'site_addr')}
+                for target, cands in fmap.items():
+                    cw = self.dialog.findChild((QLineEdit, QComboBox), target)
+                    if cw and (cw.currentText() if isinstance(cw, QComboBox) else cw.text()).strip():
+                        continue
+                    for cand in cands:
+                        idx = best.fields().lookupField(cand)
+                        if idx >= 0 and not QgsVariantUtils.isNull(best[idx]) and str(best[idx]).strip():
+                            self._set_field_value(target, str(best[idx]).strip())
+                            break
+
+    def _set_field_value(self, field_name, value):
+        w = self.dialog.findChild((QLineEdit, QComboBox), field_name)
+        if isinstance(w, QLineEdit):
+            w.setText(value)
+        elif isinstance(w, QComboBox):
+            w.setCurrentText(value)
+        self.form.changeAttribute(field_name, value)
 
     def abutters_tab_changed(self, index):
         if self.pages.widget(index).objectName() == 'abuttersPage':
             self.refresh_abutters()
 
     def refresh_abutters(self):
-        if any(sip.isdeleted(widget) for widget in (self.form, self.abutters_table, self.abutters_summary)):
+        if any(sip.isdeleted(w) for w in (self.form, self.abutters_table, self.abutters_summary)):
             return
         self.abutters_table.setRowCount(0)
+        self._abutter_geoms.clear()
+        tab_index = self.pages.indexOf(self.abutters_page) if self.abutters_page is not None else 1
         try:
             current = self.form.currentFormFeature()
             if not current.isValid() or current.id() < 0 or current.fields().lookupField('job_id') < 0:
@@ -209,61 +333,143 @@ class JobFormController:
             job_id = current['job_id']
             if QgsVariantUtils.isNull(job_id):
                 raise RuntimeError('The displayed job has no job_id.')
-            fields = ('map_bk_lot', 'owner1', 'addressee', 'locusaddress', 'mailingaddress', 'bookpage',
-                      'own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip')
+            fields = ('map_bk_lot', 'owner1', 'addressee', 'locusaddress', 'mailingaddress', 'bookpage', 'own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip')
             layer = self.get_layer('abutters', ('job_id',) + fields)
             if self.layer.providerType() == 'postgres':
-                job_uri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
-                abutters_uri = QgsDataSourceUri(layer.dataProvider().dataSourceUri())
-                database = lambda uri: (uri.host(), uri.port(), uri.database(), uri.service(), uri.schema())
-                if layer.providerType() != 'postgres' or database(job_uri) != database(abutters_uri) or abutters_uri.table() != 'abutters':
+                juri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
+                auri = QgsDataSourceUri(layer.dataProvider().dataSourceUri())
+                db = lambda u: (u.host(), u.port(), u.database(), u.service(), u.schema())
+                if layer.providerType() != 'postgres' or db(juri) != db(auri) or auri.table() != 'abutters':
                     raise RuntimeError('Abutters must come from the same PostgreSQL schema and database as jobs.')
-            request = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(job_id)))
-            request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
-            request.setSubsetOfAttributes(list(fields), layer.fields())
-            rows = sorted(layer.getFeatures(request), key=lambda row: (
-                self.text(row['owner1']).casefold(), self.text(row['map_bk_lot'])))
+            req = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(job_id))).setSubsetOfAttributes(list(fields), layer.fields())
+            rows = sorted(layer.getFeatures(req), key=lambda r: (self.text(r['owner1']).casefold(), self.text(r['map_bk_lot'])))
+            parcel_geom_by_mbl = {}
+            pl = QgsProject.instance().mapLayersByName('parcels')
+            parcels = pl[0] if len(pl) == 1 and isinstance(pl[0], QgsVectorLayer) else None
+            if parcels is not None:
+                mf = next((f for f in ('map_bk_lot', 'mbl', 'parcel_id') if parcels.fields().lookupField(f) >= 0), None)
+                if mf:
+                    mbls = {self.text(r['map_bk_lot']).strip() for r in rows if (not r.hasGeometry() or r.geometry().isEmpty()) and self.text(r['map_bk_lot']).strip()}
+                    if mbls:
+                        for pf in parcels.getFeatures(QgsFeatureRequest().setFilterExpression('"{}" IN ({})'.format(mf, ', '.join(QgsExpression.quotedValue(m) for m in mbls)))):
+                            k = self.text(pf[mf]).strip()
+                            if k and pf.hasGeometry() and not pf.geometry().isEmpty():
+                                g = QgsGeometry(pf.geometry())
+                                if parcels.crs() != self.layer.crs():
+                                    g.transform(QgsCoordinateTransform(parcels.crs(), self.layer.crs(), QgsProject.instance()))
+                                parcel_geom_by_mbl[k] = g
+            self.pages.setTabText(tab_index, f'Abutters ({len(rows)})')
             self.abutters_table.setRowCount(len(rows))
-            for index, row in enumerate(rows):
-                mailing = self.text(row['mailingaddress']).strip()
-                if not mailing:
-                    mailing = ', '.join(self.text(row[name]).strip() for name in
-                                        ('own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip')
-                                        if self.text(row[name]).strip())
-                values = [self.text(row[name]) for name in fields[:6]]
-                values[4] = mailing
-                for column, value in enumerate(values):
-                    item = QTableWidgetItem(value)
-                    item.setToolTip(value)
-                    self.abutters_table.setItem(index, column, item)
-            self.abutters_summary.setText('{} abutter(s) for job {}. Read-only owner information from the abutters layer.'.format(len(rows), job_id))
+            for idx, row in enumerate(rows):
+                g = QgsGeometry(row.geometry()) if row.hasGeometry() and not row.geometry().isEmpty() else QgsGeometry()
+                if not g.isEmpty() and layer.crs() != self.layer.crs():
+                    g.transform(QgsCoordinateTransform(layer.crs(), self.layer.crs(), QgsProject.instance()))
+                if g.isEmpty():
+                    g = parcel_geom_by_mbl.get(self.text(row['map_bk_lot']).strip(), QgsGeometry())
+                self._abutter_geoms[row.id()] = g
+                mailing = self.text(row['mailingaddress']).strip() or ', '.join(self.text(row[n]).strip() for n in ('own_street1', 'own_street2', 'own_city', 'own_state', 'own_zip') if self.text(row[n]).strip())
+                vals = [self.text(row[n]) for n in fields[:6]]
+                vals[4] = mailing
+                for col, val in enumerate(vals):
+                    item = QTableWidgetItem(val)
+                    if col == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, row.id())
+                    item.setToolTip(val)
+                    self.abutters_table.setItem(idx, col, item)
+            self.abutters_summary.setText(f'{len(rows)} abutter(s) for job {job_id}. Click a row to preview its parcel.')
+            self.setup_abutter_preview_canvas()
         except RuntimeError as error:
+            self.pages.setTabText(tab_index, 'Abutters')
             self.abutters_table.setRowCount(0)
             self.abutters_summary.setText(str(error))
             QgsMessageLog.logMessage('Job abutters: {}'.format(error), 'sGIS', level=Qgis.Warning)
 
+    def setup_abutter_preview_canvas(self):
+        if self.abutter_canvas is None or sip.isdeleted(self.abutter_canvas):
+            return
+        self.abutter_canvas.setCanvasColor(QColor('#0d1117'))
+        self.abutter_canvas.setDestinationCrs(self.layer.crs())
+        layers = [self.layer] + [l[0] for n in ('abutters', 'parcels') if len(l := QgsProject.instance().mapLayersByName(n)) == 1 and isinstance(l[0], QgsVectorLayer)]
+        self.abutter_canvas.setLayers(layers)
+        if self._subject_band is None or sip.isdeleted(self._subject_band):
+            self._subject_band = QgsRubberBand(self.abutter_canvas, Qgis.GeometryType.Polygon)
+            self._subject_band.setColor(QColor(46, 160, 67, 70))
+            self._subject_band.setStrokeColor(QColor('#3fb950'))
+            self._subject_band.setWidth(2)
+        if self._abutter_band is None or sip.isdeleted(self._abutter_band):
+            self._abutter_band = QgsRubberBand(self.abutter_canvas, Qgis.GeometryType.Polygon)
+            self._abutter_band.setColor(QColor(56, 139, 253, 85))
+            self._abutter_band.setStrokeColor(QColor('#58a6ff'))
+            self._abutter_band.setWidth(3)
+        sg = self.form.currentFormFeature().geometry()
+        if sg and not sg.isEmpty():
+            self._subject_band.setToGeometry(sg, self.layer)
+        self.zoom_to_all_abutters()
+
+    def abutter_selection_changed(self):
+        if self.abutter_canvas is None or self._abutter_band is None:
+            return
+        row = self.abutters_table.currentRow()
+        item = self.abutters_table.item(row, 0) if row >= 0 else None
+        geom = self._abutter_geoms.get(item.data(Qt.ItemDataRole.UserRole) if item is not None else None)
+        if geom is None or geom.isEmpty():
+            self._abutter_band.reset(Qgis.GeometryType.Polygon)
+            return
+        self._abutter_band.setToGeometry(geom, self.layer)
+        self.zoom_to_selected_abutter()
+
+    def zoom_to_selected_abutter(self):
+        if self.abutter_canvas is None or self._abutter_band is None:
+            return
+        rect = self._abutter_band.asGeometry().boundingBox()
+        subj = self.form.currentFormFeature().geometry()
+        if subj and not subj.isEmpty():
+            rect.combineExtentWith(subj.boundingBox())
+        if not rect.isEmpty():
+            rect.scale(1.35)
+            self.abutter_canvas.setExtent(rect)
+            self.abutter_canvas.refresh()
+
+    def zoom_to_all_abutters(self):
+        if self.abutter_canvas is None:
+            return
+        rect = self.form.currentFormFeature().geometry().boundingBox()
+        for g in self._abutter_geoms.values():
+            if g and not g.isEmpty():
+                rect.combineExtentWith(g.boundingBox())
+        if not rect.isEmpty():
+            rect.scale(1.25)
+            self.abutter_canvas.setExtent(rect)
+            self.abutter_canvas.refresh()
+
+    def pan_to_subject(self):
+        if self.abutter_canvas is None:
+            return
+        subj = self.form.currentFormFeature().geometry()
+        if subj and not subj.isEmpty():
+            rect = subj.boundingBox()
+            rect.scale(1.8)
+            self.abutter_canvas.setExtent(rect)
+            self.abutter_canvas.refresh()
+
     def _widgets_alive(self):
-        widgets = [self.form, self.table, self.summary, self.folder_contact, self.status_selector, self.status_hint] + list(self.buttons.values())
-        return all(widget is not None and not sip.isdeleted(widget) for widget in widgets)
+        widgets = [self.form, self.table, self.summary, self.folder_contact, self.status_selector] + list(self.buttons.values())
+        return all(w is not None and not sip.isdeleted(w) for w in widgets)
 
     def status_layer(self):
         status = self.get_layer('job_status', ('job_id', 'highlighted_col'))
         if self.layer.providerType() != 'postgres' or status.providerType() != 'postgres':
             raise RuntimeError('Jobs and job_status must be PostgreSQL layers in the same database.')
-        job_uri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
-        status_uri = QgsDataSourceUri(status.dataProvider().dataSourceUri())
-        database = lambda uri: (uri.host(), uri.port(), uri.database(), uri.service())
-        if (database(job_uri) != database(status_uri) or job_uri.schema() != status_uri.schema()
-                or job_uri.table() != 'jobs' or status_uri.table() != 'job_status'):
+        juri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
+        suri = QgsDataSourceUri(status.dataProvider().dataSourceUri())
+        db = lambda u: (u.host(), u.port(), u.database(), u.service())
+        if db(juri) != db(suri) or juri.schema() != suri.schema() or juri.table() != 'jobs' or suri.table() != 'job_status':
             raise RuntimeError('Jobs and job_status must come from the same PostgreSQL schema and database.')
         return status
 
     def status_rows(self, status):
-        expression = '"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))
-        request = QgsFeatureRequest().setFilterExpression(expression)
-        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
-        request.setSubsetOfAttributes(['job_id', 'highlighted_col'], status.fields())
-        rows = list(status.getFeatures(request))
+        req = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))).setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(['job_id', 'highlighted_col'], status.fields())
+        rows = list(status.getFeatures(req))
         if len(rows) > 1:
             raise RuntimeError('Multiple job_status records exist for this job; resolve them before editing status.')
         return rows
@@ -271,9 +477,8 @@ class JobFormController:
     def validate_status_job(self):
         if self.job_id is None or self.initial_feature.id() < 0:
             raise RuntimeError('Save the job before editing its linked status.')
-        current = self.form.currentFormFeature()
-        if (not current.isValid() or current.id() != self.initial_feature.id()
-                or current.fields().lookupField('job_id') < 0 or current['job_id'] != self.job_id):
+        cur = self.form.currentFormFeature()
+        if not cur.isValid() or cur.id() != self.initial_feature.id() or cur.fields().lookupField('job_id') < 0 or cur['job_id'] != self.job_id:
             raise RuntimeError('The displayed job has changed. Reopen its form to view or edit its status.')
 
     def refresh_status(self):
@@ -288,25 +493,27 @@ class JobFormController:
             rows = self.status_rows(status)
             columns = self.status_columns(status)
             for name in columns:
-                self.status_selector.addItem(name.replace('_', ' ').upper(), name)
+                self.status_selector.addItem(self._status_icon(name), name.replace('_', ' ').upper(), name)
             value = None if not rows or QgsVariantUtils.isNull(rows[0]['highlighted_col']) else rows[0]['highlighted_col']
             if value is not None and value not in columns:
                 self.status_selector.addItem('{} (NOT AN AVAILABLE COLUMN)'.format(str(value).upper()), value)
                 self.status_selector.model().item(self.status_selector.findData(value)).setEnabled(False)
-                self.status_hint.setText('The saved highlighted column is not available. Select a checkbox column.')
+                self.status_selector.setToolTip('The saved highlighted column is not available. Select a checkbox column.')
             else:
-                self.status_hint.setText('Edit Job saves or discards status changes with the job. In other forms, save or discard job_status edits separately in QGIS.')
+                self.status_selector.setToolTip('Edit Job saves or discards status changes with the job. In other forms, save or discard job_status edits separately in QGIS.')
             self.status_selector.setCurrentIndex(self.status_selector.findData(value))
+            self._apply_status_style(value)
             self.status_selector.setEnabled(self.form.editable())
         except RuntimeError as error:
-            self.status_hint.setText(str(error))
+            self.status_selector.setToolTip(str(error))
+            self._apply_status_style(None)
             QgsMessageLog.logMessage('Job status: {}'.format(error), 'sGIS', level=Qgis.Warning)
         finally:
             del blocker
 
     @staticmethod
     def status_columns(status):
-        return [field.name() for field in status.fields() if field.typeName().lower() in ('bool', 'boolean')]
+        return [f.name() for f in status.fields() if f.typeName().lower() in ('bool', 'boolean')]
 
     def status_changed(self, index):
         if not self._widgets_alive() or not self.form.editable():
@@ -316,8 +523,7 @@ class JobFormController:
             status = self.status_layer()
             rows = self.status_rows(status)
             value = self.status_selector.itemData(index)
-            columns = self.status_columns(status)
-            if value not in columns:
+            if value not in self.status_columns(status):
                 raise RuntimeError('Select an available job_status checkbox column.')
             if rows and rows[0]['highlighted_col'] == value:
                 return
@@ -326,13 +532,13 @@ class JobFormController:
             status.beginEditCommand('Change highlighted job status')
             try:
                 if rows:
-                    success = status.changeAttributeValue(rows[0].id(), status.fields().lookupField('highlighted_col'), value)
+                    ok = status.changeAttributeValue(rows[0].id(), status.fields().lookupField('highlighted_col'), value)
                 else:
-                    feature = QgsVectorLayerUtils.createFeature(status)
-                    feature['job_id'] = self.job_id
-                    feature['highlighted_col'] = value
-                    success = status.addFeature(feature)
-                if not success:
+                    feat = QgsVectorLayerUtils.createFeature(status)
+                    feat['job_id'] = self.job_id
+                    feat['highlighted_col'] = value
+                    ok = status.addFeature(feat)
+                if not ok:
                     raise RuntimeError('Could not update job_status. Check its fields and edit permissions.')
             except Exception:
                 status.destroyEditCommand()
@@ -349,22 +555,21 @@ class JobFormController:
             return
         self.refresh()
         self.refresh_status()
+        self.refresh_abutters()
         self.form.editableChanged.connect(self.refresh_status)
         buttons = form.findChild(QDialogButtonBox)
         if buttons is None:
-            # Embedded relation preview forms inside Identify Results do not own a QDialogButtonBox.
             return
         try:
             buttons.accepted.disconnect()
         except TypeError:
-            button = buttons.button(QDialogButtonBox.StandardButton.Ok)
-            if button is not None:
-                button.setEnabled(False)
-            message = 'Cannot connect job form validation; the form cannot be saved safely.'
-            QgsMessageLog.logMessage(message, 'sGIS', level=Qgis.Critical)
-            QMessageBox.critical(self.dialog, 'Job Form', message)
+            btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
+            if btn is not None:
+                btn.setEnabled(False)
+            msg = 'Cannot connect job form validation; the form cannot be saved safely.'
+            QgsMessageLog.logMessage(msg, 'sGIS', level=Qgis.Critical)
+            QMessageBox.critical(self.dialog, 'Job Form', msg)
             return
-
         def accept():
             if form.editable():
                 from sgis_plugin.exporters.sgis_outputs import folder_face_details
@@ -373,13 +578,10 @@ class JobFormController:
                 except RuntimeError as error:
                     self.show_error(error)
                     return
-            window = form.window()
-            if isinstance(window, QDialog):
-                window.accept()
-            else:
-                form.save()
-
+            w = form.window()
+            w.accept() if isinstance(w, QDialog) else form.save()
         buttons.accepted.connect(accept)
+        QShortcut(QKeySequence('Ctrl+Return'), form).activated.connect(accept)
 
     @staticmethod
     def format_measurement(widget):
@@ -405,81 +607,60 @@ class JobFormController:
         layer = layers[0]
         if layer.subsetString():
             raise RuntimeError('Clear the {} layer filter before using the job form.'.format(name))
-        missing = [field for field in fields if layer.fields().lookupField(field) < 0]
+        missing = [f for f in fields if layer.fields().lookupField(f) < 0]
         if missing:
             raise RuntimeError('The {} layer is missing fields: {}.'.format(name, ', '.join(missing)))
         return layer
 
     def layers(self):
-        contacts = self.get_layer('contacts', ('contact_id', 'contact_name', 'contact_role', 'email', 'phone'))
-        links = self.get_layer('job_contacts', ('job_id', 'contact_id', 'is_client', 'contact_role'))
-        return contacts, links
+        return (
+            self.get_layer('contacts', ('contact_id', 'contact_name', 'contact_role', 'email', 'phone')),
+            self.get_layer('job_contacts', ('job_id', 'contact_id', 'is_client', 'contact_role')),
+        )
 
     def job_links(self, links):
-        expression = '"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))
-        request = QgsFeatureRequest().setFilterExpression(expression)
-        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
-        return list(links.getFeatures(request))
+        req = QgsFeatureRequest().setFilterExpression('"job_id" = {}'.format(QgsExpression.quotedValue(self.job_id))).setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        return list(links.getFeatures(req))
 
     @staticmethod
     def linked_contacts(contacts, rows):
-        contact_ids = {row['contact_id'] for row in rows if not QgsVariantUtils.isNull(row['contact_id'])}
-        if not contact_ids:
+        cids = {r['contact_id'] for r in rows if not QgsVariantUtils.isNull(r['contact_id'])}
+        if not cids:
             return {}
-        expression = '"contact_id" IN ({})'.format(', '.join(
-            QgsExpression.quotedValue(contact_id) for contact_id in contact_ids))
-        request = QgsFeatureRequest().setFilterExpression(expression)
-        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
-        request.setSubsetOfAttributes(['contact_id', 'contact_name', 'contact_role', 'email', 'phone'], contacts.fields())
-        return {feature['contact_id']: feature for feature in contacts.getFeatures(request)}
+        req = QgsFeatureRequest().setFilterExpression('"contact_id" IN ({})'.format(', '.join(QgsExpression.quotedValue(c) for c in cids))).setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes(['contact_id', 'contact_name', 'contact_role', 'email', 'phone'], contacts.fields())
+        return {f['contact_id']: f for f in contacts.getFeatures(req)}
 
     def verify_link_targets(self, links, contacts, contact_id):
-        if any(layer.providerType() != 'postgres' for layer in (self.layer, contacts, links)):
+        if any(l.providerType() != 'postgres' for l in (self.layer, contacts, links)):
             raise RuntimeError('Jobs, contacts and job_contacts must be PostgreSQL layers to verify the link.')
-        link_uri = QgsDataSourceUri(links.dataProvider().dataSourceUri())
-        job_uri = QgsDataSourceUri(self.layer.dataProvider().dataSourceUri())
-        contact_uri = QgsDataSourceUri(contacts.dataProvider().dataSourceUri())
-        for uri in (job_uri, contact_uri):
-            if (uri.host(), uri.port(), uri.database(), uri.service()) != (link_uri.host(), link_uri.port(), link_uri.database(), link_uri.service()):
+        luri, juri, curi = [QgsDataSourceUri(x.dataProvider().dataSourceUri()) for x in (links, self.layer, contacts)]
+        for u in (juri, curi):
+            if (u.host(), u.port(), u.database(), u.service()) != (luri.host(), luri.port(), luri.database(), luri.service()):
                 raise RuntimeError('The jobs, contacts and job_contacts layers do not use the same PostgreSQL database. Check their sources before linking.')
         provider = QgsProviderRegistry.instance().providerMetadata('postgres')
         if provider is None:
             raise RuntimeError('The PostgreSQL provider is unavailable; the contact link was not added.')
         try:
-            connection = provider.createConnection(link_uri.connectionInfo(False), {})
-            if connection is None:
+            conn = provider.createConnection(luri.connectionInfo(False), {})
+            if conn is None:
                 raise RuntimeError('Could not open the job_contacts database connection.')
-            sql = ("SELECT src.attname, ns.nspname, ref.relname, dst.attname "
-                   "FROM pg_catalog.pg_constraint c "
-                   "JOIN pg_catalog.pg_class rel ON rel.oid = c.conrelid "
-                   "JOIN pg_catalog.pg_namespace rns ON rns.oid = rel.relnamespace "
-                   "JOIN pg_catalog.pg_class ref ON ref.oid = c.confrelid "
-                   "JOIN pg_catalog.pg_namespace ns ON ns.oid = ref.relnamespace "
+            sql = ("SELECT src.attname, ns.nspname, ref.relname, dst.attname FROM pg_catalog.pg_constraint c "
+                   "JOIN pg_catalog.pg_class rel ON rel.oid = c.conrelid JOIN pg_catalog.pg_namespace rns ON rns.oid = rel.relnamespace "
+                   "JOIN pg_catalog.pg_class ref ON ref.oid = c.confrelid JOIN pg_catalog.pg_namespace ns ON ns.oid = ref.relnamespace "
                    "JOIN pg_catalog.pg_attribute src ON src.attrelid = rel.oid AND src.attnum = c.conkey[1] "
                    "JOIN pg_catalog.pg_attribute dst ON dst.attrelid = ref.oid AND dst.attnum = c.confkey[1] "
-                   "WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 "
-                   "AND rns.nspname = {} AND rel.relname = {} AND src.attname IN ('job_id', 'contact_id')".format(
-                       QgsExpression.quotedString(link_uri.schema()), QgsExpression.quotedString(link_uri.table())))
-            references = connection.executeSql(sql)
-            for source, uri, key, value in (('job_id', job_uri, 'job_id', self.job_id),
-                                            ('contact_id', contact_uri, 'contact_id', contact_id)):
-                matches = [row for row in references if row[0] == source]
-                if len(matches) != 1 or tuple(matches[0][1:]) != (uri.schema(), uri.table(), key):
-                    raise RuntimeError('The {} layer does not match the job_contacts {} foreign key. Check layer sources and database constraints.'.format(
-                        'jobs' if source == 'job_id' else 'contacts', source))
-                if source == 'contact_id' and contact_id is None:
+                   "WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND rns.nspname = {} AND rel.relname = {} AND src.attname IN ('job_id', 'contact_id')").format(QgsExpression.quotedString(luri.schema()), QgsExpression.quotedString(luri.table()))
+            refs = conn.executeSql(sql)
+            for src, u, key, val in (('job_id', juri, 'job_id', self.job_id), ('contact_id', curi, 'contact_id', contact_id)):
+                m = [r for r in refs if r[0] == src]
+                if len(m) != 1 or tuple(m[0][1:]) != (u.schema(), u.table(), key):
+                    raise RuntimeError('The {} layer does not match the job_contacts {} foreign key. Check layer sources and database constraints.'.format('jobs' if src == 'job_id' else 'contacts', src))
+                if src == 'contact_id' and contact_id is None:
                     continue
-                if QgsVariantUtils.isNull(value):
-                    raise RuntimeError('The selected {} has no saved identifier.'.format(source))
-                query = 'SELECT 1 FROM {}.{} WHERE {} = {} LIMIT 1'.format(
-                    QgsExpression.quotedColumnRef(uri.schema()), QgsExpression.quotedColumnRef(uri.table()),
-                    QgsExpression.quotedColumnRef(key), QgsExpression.quotedValue(value))
-                if not connection.executeSql(query):
-                    raise RuntimeError('The selected {} ({} {}) is not visible in the job_contacts database. '
-                                       'Save the {} record first, then reopen the job form and retry. '
-                                       'No contact link was added.'.format(
-                                           'job' if source == 'job_id' else 'contact', key, value,
-                                           'job' if source == 'job_id' else 'contact'))
+                if QgsVariantUtils.isNull(val):
+                    raise RuntimeError('The selected {} has no saved identifier.'.format(src))
+                if not conn.executeSql('SELECT 1 FROM {}.{} WHERE {} = {} LIMIT 1'.format(QgsExpression.quotedColumnRef(u.schema()), QgsExpression.quotedColumnRef(u.table()), QgsExpression.quotedColumnRef(key), QgsExpression.quotedValue(val))):
+                    raise RuntimeError('The selected {} ({} {}) is not visible in the job_contacts database. Save the {} record first, then reopen the job form and retry. No contact link was added.'.format('job' if src == 'job_id' else 'contact', key, val, 'job' if src == 'job_id' else 'contact'))
         except Exception as error:
             raise RuntimeError('Cannot verify contact link: {}'.format(error)) from error
 
@@ -488,12 +669,7 @@ class JobFormController:
         return '' if QgsVariantUtils.isNull(value) else str(value)
 
     def role_combo(self, parent, contacts, links, current=''):
-        roles = set()
-        for layer in (contacts, links):
-            for feature in layer.getFeatures():
-                value = self.text(feature['contact_role']).strip()
-                if value:
-                    roles.add(value)
+        roles = {self.text(f['contact_role']).strip() for l in (contacts, links) for f in l.getFeatures() if self.text(f['contact_role']).strip()}
         combo = QComboBox(parent)
         combo.setEditable(True)
         combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -510,19 +686,16 @@ class JobFormController:
             raise RuntimeError('{} exceeds the field length of {} characters.'.format(label, length))
 
     def current_folder_contact_id(self):
-        form_feature = self.form.currentFormFeature()
-        if form_feature.isValid() and form_feature.fields().lookupField('folder_contact_id') >= 0:
-            return form_feature['folder_contact_id']
-        if (self.initial_feature is not None and self.initial_feature.isValid()
-                and self.initial_feature.fields().lookupField('folder_contact_id') >= 0):
+        ff = self.form.currentFormFeature()
+        if ff.isValid() and ff.fields().lookupField('folder_contact_id') >= 0:
+            return ff['folder_contact_id']
+        if self.initial_feature is not None and self.initial_feature.isValid() and self.initial_feature.fields().lookupField('folder_contact_id') >= 0:
             return self.initial_feature['folder_contact_id']
-        fid = form_feature.id() if form_feature.isValid() else (
-            self.initial_feature.id() if self.initial_feature is not None else -1
-        )
+        fid = ff.id() if ff.isValid() else (self.initial_feature.id() if self.initial_feature is not None else -1)
         if fid is not None and fid >= 0 and self.layer is not None:
-            full_feature = self.layer.getFeature(fid)
-            if full_feature.isValid() and full_feature.fields().lookupField('folder_contact_id') >= 0:
-                return full_feature['folder_contact_id']
+            full = self.layer.getFeature(fid)
+            if full.isValid() and full.fields().lookupField('folder_contact_id') >= 0:
+                return full['folder_contact_id']
         return None
 
     def folder_contact_changed(self, index):
@@ -532,22 +705,20 @@ class JobFormController:
     def refresh_folder_contacts(self, contacts, rows):
         if not self._widgets_alive():
             return
-        current = self.current_folder_contact_id()
-        linked_ids = {link['contact_id'] for link in rows}
-        available = [contact for contact in contacts.values()
-                     if contact['contact_id'] in linked_ids and self.text(contact['contact_name']).strip()]
-        available.sort(key=lambda contact: self.text(contact['contact_name']).casefold())
+        cur = self.current_folder_contact_id()
+        lids = {l['contact_id'] for l in rows}
+        avail = sorted([c for c in contacts.values() if c['contact_id'] in lids and self.text(c['contact_name']).strip()], key=lambda c: self.text(c['contact_name']).casefold())
         blocker = QSignalBlocker(self.folder_contact)
         self.folder_contact.clear()
-        self.folder_contact.addItem('Select a linked contact' if available else 'Link a contact to this job first', None)
-        for contact in available:
-            self.folder_contact.addItem('{} (ID {})'.format(self.text(contact['contact_name']), contact['contact_id']),
-                                        contact['contact_id'])
-        index = next((index for index in range(1, self.folder_contact.count())
-                      if str(self.folder_contact.itemData(index)) == self.text(current)), 0)
-        self.folder_contact.setCurrentIndex(index)
-        self.folder_contact.setEnabled(self.form.editable() and bool(available))
+        self.folder_contact.addItem('Select a linked contact' if avail else 'Link a contact to this job first', None)
+        for c in avail:
+            self.folder_contact.addItem('{} (ID {})'.format(self.text(c['contact_name']), c['contact_id']), c['contact_id'])
+        self.folder_contact.setCurrentIndex(next((i for i in range(1, self.folder_contact.count()) if str(self.folder_contact.itemData(i)) == self.text(cur)), 0))
+        self.folder_contact.setEnabled(self.form.editable() and bool(avail))
         del blocker
+        if hasattr(self, 'required_widgets'):
+            self.folder_contacts_loaded = True
+            self.refresh_required_highlights()
 
     def refresh(self):
         if not self._widgets_alive():
@@ -556,63 +727,53 @@ class JobFormController:
         self.summary.setStyleSheet('color: #e3b341; background: #292211; padding: 12px; border-radius: 6px;')
         if self.job_id is None:
             self.refresh_folder_contacts({}, [])
+            self.set_required_missing(self.buttons.get('primary_contact'), True)
             self.summary.setText('Save the job before managing its contacts.')
-            for button in self.buttons.values():
-                button.setEnabled(False)
+            for b in self.buttons.values():
+                b.setEnabled(False)
             return
         try:
             contacts, links = self.layers()
             rows = self.job_links(links)
-            contact_by_id = self.linked_contacts(contacts, rows)
-            self.refresh_folder_contacts(contact_by_id, rows)
-            client_links = [link for link in rows
-                            if not QgsVariantUtils.isNull(link['is_client']) and bool(link['is_client'])]
-            client_ids = {link.id() for link in client_links}
-            rows.sort(key=lambda link: (link.id() not in client_ids,
-                                       self.text(contact_by_id[link['contact_id']]['contact_name']).casefold()
-                                       if link['contact_id'] in contact_by_id else ''))
-            for row, link in enumerate(rows):
-                contact = contact_by_id.get(link['contact_id'])
-                is_client = link.id() in client_ids
-                values = ['CLIENT' if is_client else 'CONTACT',
-                          self.text(contact['contact_name']) if contact else 'Missing contact {}'.format(link['contact_id']),
-                          self.text(link['contact_role']) or (self.text(contact['contact_role']) if contact else ''),
-                          self.text(contact['email']) if contact else '',
-                          self.text(contact['phone']) if contact else '']
-                self.table.insertRow(row)
-                for column, value in enumerate(values):
-                    item = QTableWidgetItem(value)
-                    if column == 0:
-                        item.setData(Qt.ItemDataRole.UserRole, link.id())
-                    if is_client:
+            cbyid = self.linked_contacts(contacts, rows)
+            self.refresh_folder_contacts(cbyid, rows)
+            clinks = [l for l in rows if not QgsVariantUtils.isNull(l['is_client']) and bool(l['is_client'])]
+            cids = {l.id() for l in clinks}
+            rows.sort(key=lambda l: (l.id() not in cids, self.text(cbyid[l['contact_id']]['contact_name']).casefold() if l['contact_id'] in cbyid else ''))
+            for r, l in enumerate(rows):
+                c = cbyid.get(l['contact_id'])
+                isc = l.id() in cids
+                vals = ['CLIENT' if isc else 'CONTACT', self.text(c['contact_name']) if c else 'Missing contact {}'.format(l['contact_id']), self.text(l['contact_role']) or (self.text(c['contact_role']) if c else ''), self.text(c['email']) if c else '', self.text(c['phone']) if c else '']
+                self.table.insertRow(r)
+                for col, val in enumerate(vals):
+                    item = QTableWidgetItem(val)
+                    if col == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, l.id())
+                    if isc:
                         item.setBackground(QBrush(QColor('#153d2a')))
                         item.setForeground(QBrush(QColor('#a7f3c1')))
-                        font = item.font()
-                        font.setBold(True)
-                        item.setFont(font)
+                        f = item.font()
+                        f.setBold(True)
+                        item.setFont(f)
                         item.setToolTip('CLIENT - primary contact for this job')
-                    self.table.setItem(row, column, item)
-            client = contact_by_id.get(client_links[0]['contact_id']) if len(client_links) == 1 else None
-            client_name = self.text(client['contact_name']).strip() if client is not None else ''
-            if client_name:
-                details = [self.text(client[field]).strip() for field in ('email', 'phone')]
-                self.summary.setText('CLIENT  |  {}\n{}'.format(
-                    client_name, '  |  '.join(value for value in details if value)
-                    or '{} linked contact(s)'.format(len(rows))))
-                self.summary.setStyleSheet('color: #a7f3c1; background: #153d2a; border: 1px solid #238636; '
-                                          'padding: 12px; border-radius: 6px; font-weight: 600;')
+                    self.table.setItem(r, col, item)
+            client = cbyid.get(clinks[0]['contact_id']) if len(clinks) == 1 else None
+            cname = self.text(client['contact_name']).strip() if client is not None else ''
+            self.set_required_missing(self.buttons.get('primary_contact'), not bool(cname))
+            if cname:
+                details = [self.text(client[f]).strip() for f in ('email', 'phone')]
+                self.summary.setText('CLIENT  |  {}\n{}'.format(cname, '  |  '.join(v for v in details if v) or '{} linked contact(s)'.format(len(rows))))
+                self.summary.setStyleSheet('color: #a7f3c1; background: #153d2a; border: 1px solid #238636; padding: 12px; border-radius: 6px; font-weight: 600;')
             else:
-                self.summary.setText('{} linked contact(s) | {}'.format(
-                    len(rows), 'Multiple CLIENT contacts: select one and choose Set CLIENT.' if len(client_links) > 1
-                    else 'Select a named contact and choose Set CLIENT.'))
-            for button in self.buttons.values():
-                button.setEnabled(True)
+                self.summary.setText('{} linked contact(s) | {}'.format(len(rows), 'Multiple CLIENT contacts: select one and choose Set CLIENT.' if len(clinks) > 1 else 'Select a named contact and choose Set CLIENT.'))
+            for b in self.buttons.values():
+                b.setEnabled(True)
         except RuntimeError as error:
             self.refresh_folder_contacts({}, [])
             self.summary.setText(str(error))
             QgsMessageLog.logMessage(str(error), 'sGIS', level=Qgis.Warning)
-            for button in self.buttons.values():
-                button.setEnabled(False)
+            for b in self.buttons.values():
+                b.setEnabled(False)
 
     def selected_link(self, links):
         row = self.table.currentRow()
@@ -624,12 +785,12 @@ class JobFormController:
             raise RuntimeError('The selected contact link is no longer available. Refresh the form.')
         return link
 
-    def edit_layer(self, layer, description, operation):
+    def edit_layer(self, layer, desc, op):
         if not layer.isEditable() and not layer.startEditing():
             raise RuntimeError('Could not start editing {}.'.format(layer.name()))
-        layer.beginEditCommand(description)
+        layer.beginEditCommand(desc)
         try:
-            operation()
+            op()
         except Exception:
             layer.destroyEditCommand()
             raise
@@ -642,16 +803,13 @@ class JobFormController:
 
     def manage_contacts(self):
         try:
-            contacts, _ = self.layers()
-            iface.showAttributeTable(contacts)
+            iface.showAttributeTable(self.layers()[0])
         except RuntimeError as error:
             self.show_error(error)
 
     @staticmethod
     def sql_text(value):
-        if not value:
-            return 'NULL'
-        return "E'{}'".format(value.replace('\\', '\\\\').replace("'", "''"))
+        return 'NULL' if not value else "E'{}'".format(value.replace('\\', '\\\\').replace("'", "''"))
 
     def create_contact(self):
         try:
@@ -664,39 +822,34 @@ class JobFormController:
             choice = QDialog(self.dialog)
             choice.setWindowTitle('Create Contact')
             layout = QFormLayout(choice)
-            name = QLineEdit(choice)
-            email = QLineEdit(choice)
-            phone = QLineEdit(choice)
-            missing = [field for field, _ in CONTACT_DETAIL_FIELDS if contacts.fields().lookupField(field) < 0]
+            name, email, phone = QLineEdit(choice), QLineEdit(choice), QLineEdit(choice)
+            missing = [f for f, _ in CONTACT_DETAIL_FIELDS if contacts.fields().lookupField(f) < 0]
             if missing:
                 raise RuntimeError('The contacts layer is missing fields: {}. Apply the YellowSheet migration and reload the layer fields.'.format(', '.join(missing)))
-            details = {field: QLineEdit(choice) for field, _ in CONTACT_DETAIL_FIELDS}
-            role = self.role_combo(choice, contacts, links)
-            job_role = self.role_combo(choice, contacts, links)
+            details = {f: QLineEdit(choice) for f, _ in CONTACT_DETAIL_FIELDS}
+            role, job_role = self.role_combo(choice, contacts, links), self.role_combo(choice, contacts, links)
             role.currentTextChanged.connect(job_role.setCurrentText)
-            layout.addRow('Name', name)
-            layout.addRow('Email', email)
-            layout.addRow('Primary Phone', phone)
-            for field, label in CONTACT_DETAIL_FIELDS:
-                layout.addRow(label, details[field])
+            for lbl, w in (('Name', name), ('Email', email), ('Primary Phone', phone)):
+                layout.addRow(lbl, w)
+            for f, lbl in CONTACT_DETAIL_FIELDS:
+                layout.addRow(lbl, details[f])
             layout.addRow('Default role', role)
             layout.addRow('Job role', job_role)
             layout.addRow(QLabel('The contact and job link are saved immediately, even if the job form is cancelled.', choice))
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
-            buttons.accepted.connect(choice.accept)
-            buttons.rejected.connect(choice.reject)
-            layout.addRow(buttons)
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
+            btns.accepted.connect(choice.accept)
+            btns.rejected.connect(choice.reject)
+            layout.addRow(btns)
             while choice.exec():
-                values = {'contact_name': name.text().strip(), 'email': email.text().strip(),
-                          'phone': phone.text().strip(), 'contact_role': role.currentText().strip()}
-                values.update({field: widget.text().strip() for field, widget in details.items()})
+                vals = {'contact_name': name.text().strip(), 'email': email.text().strip(), 'phone': phone.text().strip(), 'contact_role': role.currentText().strip()}
+                vals.update({f: w.text().strip() for f, w in details.items()})
                 try:
-                    if not values['contact_name']:
+                    if not vals['contact_name']:
                         raise RuntimeError('Enter a contact name.')
-                    for field, value in values.items():
-                        self.check_field_length(contacts, field, value, field.replace('_', ' ').capitalize())
-                    job_role_value = job_role.currentText().strip()
-                    self.check_field_length(links, 'contact_role', job_role_value, 'Job role')
+                    for f, v in vals.items():
+                        self.check_field_length(contacts, f, v, f.replace('_', ' ').capitalize())
+                    jrole = job_role.currentText().strip()
+                    self.check_field_length(links, 'contact_role', jrole, 'Job role')
                 except RuntimeError as error:
                     QMessageBox.warning(choice, 'Create Contact', str(error))
                     continue
@@ -705,29 +858,18 @@ class JobFormController:
                 return
             if contacts.isModified() or links.isModified():
                 raise RuntimeError('Contacts or job_contacts edits changed while the dialog was open. Save or discard them and retry.')
-            contact_uri = QgsDataSourceUri(contacts.dataProvider().dataSourceUri())
-            link_uri = QgsDataSourceUri(links.dataProvider().dataSourceUri())
-            quote = QgsExpression.quotedColumnRef
-            contact_table = '{}.{}'.format(quote(contact_uri.schema()), quote(contact_uri.table()))
-            link_table = '{}.{}'.format(quote(link_uri.schema()), quote(link_uri.table()))
-            sql = ('WITH new_contact AS ('
-                   'INSERT INTO {} ({}) VALUES ({}) '
-                   'RETURNING contact_id), new_link AS ('
-                   'INSERT INTO {} (job_id, contact_id, is_client, contact_role) '
-                   'SELECT {}, contact_id, FALSE, {} FROM new_contact RETURNING job_id, contact_id) '
-                   'SELECT job_id, contact_id FROM new_link').format(
-                       contact_table, ', '.join(quote(field) for field in values),
-                       ', '.join(self.sql_text(value) for value in values.values()),
-                       link_table, self.job_id, self.sql_text(job_role_value))
-            provider = QgsProviderRegistry.instance().providerMetadata('postgres')
+            curi, luri = QgsDataSourceUri(contacts.dataProvider().dataSourceUri()), QgsDataSourceUri(links.dataProvider().dataSourceUri())
+            q = QgsExpression.quotedColumnRef
+            sql = 'WITH new_contact AS (INSERT INTO {}.{} ({}) VALUES ({}) RETURNING contact_id), new_link AS (INSERT INTO {}.{} (job_id, contact_id, is_client, contact_role) SELECT {}, contact_id, FALSE, {} FROM new_contact RETURNING job_id, contact_id) SELECT job_id, contact_id FROM new_link'.format(
+                q(curi.schema()), q(curi.table()), ', '.join(q(f) for f in vals), ', '.join(self.sql_text(v) for v in vals.values()), q(luri.schema()), q(luri.table()), self.job_id, self.sql_text(jrole))
             try:
-                connection = provider.createConnection(link_uri.connectionInfo(False), {})
-                if connection is None:
+                conn = QgsProviderRegistry.instance().providerMetadata('postgres').createConnection(luri.connectionInfo(False), {})
+                if conn is None:
                     raise RuntimeError('Could not open the job_contacts database connection.')
-                result = connection.executeSql(sql)
+                res = conn.executeSql(sql)
             except Exception as error:
                 raise RuntimeError('Could not confirm saving the contact and job link. Check contacts and job_contacts before retrying: {}'.format(error)) from error
-            if len(result) != 1 or result[0][0] != self.job_id or QgsVariantUtils.isNull(result[0][1]):
+            if len(res) != 1 or res[0][0] != self.job_id or QgsVariantUtils.isNull(res[0][1]):
                 raise RuntimeError('The database returned an unexpected result. Check contacts and job_contacts before retrying.')
             contacts.dataProvider().reloadData()
             links.dataProvider().reloadData()
@@ -740,52 +882,39 @@ class JobFormController:
     def link_contact(self):
         try:
             contacts, links = self.layers()
-            existing = {link['contact_id'] for link in self.job_links(links)}
-            available = [contact for contact in contacts.getFeatures() if contact['contact_id'] not in existing]
-            available.sort(key=lambda contact: self.text(contact['contact_name']).casefold())
-            if not available:
+            existing = {l['contact_id'] for l in self.job_links(links)}
+            avail = sorted([c for c in contacts.getFeatures() if c['contact_id'] not in existing], key=lambda c: self.text(c['contact_name']).casefold())
+            if not avail:
                 raise RuntimeError('No unlinked contacts are available. Create contacts in the contacts layer first.')
             choice = QDialog(self.dialog)
             choice.setWindowTitle('Link Contact')
             layout = QFormLayout(choice)
             combo = QComboBox(choice)
-            for contact in available:
-                combo.addItem('{} (ID {})'.format(self.text(contact['contact_name']), contact['contact_id']), contact['contact_id'])
-            role = self.role_combo(choice, contacts, links, self.text(available[0]['contact_role']).strip())
-            def update_default_role(index):
-                if 0 <= index < len(available):
-                    role.setCurrentText(self.text(available[index]['contact_role']).strip())
-            combo.currentIndexChanged.connect(update_default_role)
+            for c in avail:
+                combo.addItem('{} (ID {})'.format(self.text(c['contact_name']), c['contact_id']), c['contact_id'])
+            role = self.role_combo(choice, contacts, links, self.text(avail[0]['contact_role']).strip())
+            combo.currentIndexChanged.connect(lambda i: role.setCurrentText(self.text(avail[i]['contact_role']).strip()) if 0 <= i < len(avail) else None)
             layout.addRow('Contact', combo)
             layout.addRow('Job role', role)
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
-            buttons.accepted.connect(choice.accept)
-            buttons.rejected.connect(choice.reject)
-            layout.addRow(buttons)
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
+            btns.accepted.connect(choice.accept)
+            btns.rejected.connect(choice.reject)
+            layout.addRow(btns)
             if not choice.exec():
                 return
-            role_value = role.currentText().strip()
-            self.check_field_length(links, 'contact_role', role_value, 'Job role')
-            contact_id = combo.currentData()
-            self.verify_link_targets(links, contacts, contact_id)
+            rval = role.currentText().strip()
+            self.check_field_length(links, 'contact_role', rval, 'Job role')
+            cid = combo.currentData()
+            self.verify_link_targets(links, contacts, cid)
             def add():
-                job_index = links.fields().lookupField('job_id')
-                contact_index = links.fields().lookupField('contact_id')
-                attrs = {job_index: self.job_id,
-                         contact_index: contact_id,
-                         links.fields().lookupField('is_client'): False,
-                         links.fields().lookupField('contact_role'): role_value or None}
-                feature = QgsVectorLayerUtils.createFeature(links, attributes=attrs)
-                # The feature helper may replace repeated foreign keys to satisfy per-field uniqueness.
-                if (not feature.setAttribute(job_index, self.job_id)
-                        or not feature.setAttribute(contact_index, contact_id)
-                        or feature[job_index] != self.job_id or feature[contact_index] != contact_id):
+                ji, ci, ri = links.fields().lookupField('job_id'), links.fields().lookupField('contact_id'), links.fields().lookupField('contact_role')
+                feat = QgsVectorLayerUtils.createFeature(links, attributes={ji: self.job_id, ci: cid, links.fields().lookupField('is_client'): False, ri: rval or None})
+                if not feat.setAttribute(ji, self.job_id) or not feat.setAttribute(ci, cid) or feat[ji] != self.job_id or feat[ci] != cid:
                     raise RuntimeError('Could not set the selected job and contact identifiers on the link.')
-                if not feature.setAttribute(links.fields().lookupField('contact_role'), role_value or None):
+                if not feat.setAttribute(ri, rval or None):
                     raise RuntimeError('Could not set the selected job role on the link.')
-                if not links.addFeature(feature):
-                    raise RuntimeError('Could not add the contact link for job ID {} and contact ID {}: {}'.format(
-                        self.job_id, contact_id, links.dataProvider().lastError()))
+                if not links.addFeature(feat):
+                    raise RuntimeError('Could not add the contact link for job ID {} and contact ID {}: {}'.format(self.job_id, cid, links.dataProvider().lastError()))
             self.edit_layer(links, 'Link job contact', add)
         except RuntimeError as error:
             self.show_error(error)
@@ -793,11 +922,11 @@ class JobFormController:
     def set_primary(self):
         try:
             _, links = self.layers()
-            selected = self.selected_link(links)
+            sel = self.selected_link(links)
             def update():
-                index = links.fields().lookupField('is_client')
-                for link in self.job_links(links):
-                    if not links.changeAttributeValue(link.id(), index, link.id() == selected.id()):
+                idx = links.fields().lookupField('is_client')
+                for l in self.job_links(links):
+                    if not links.changeAttributeValue(l.id(), idx, l.id() == sel.id()):
                         raise RuntimeError('Could not update the primary client.')
             self.edit_layer(links, 'Set primary client', update)
         except RuntimeError as error:
@@ -806,23 +935,22 @@ class JobFormController:
     def edit_role(self):
         try:
             contacts, links = self.layers()
-            selected = self.selected_link(links)
+            sel = self.selected_link(links)
             choice = QDialog(self.dialog)
             choice.setWindowTitle('Job Contact Role')
             layout = QFormLayout(choice)
-            role = self.role_combo(choice, contacts, links, self.text(selected['contact_role']).strip())
+            role = self.role_combo(choice, contacts, links, self.text(sel['contact_role']).strip())
             layout.addRow('Role for this job', role)
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
-            buttons.accepted.connect(choice.accept)
-            buttons.rejected.connect(choice.reject)
-            layout.addRow(buttons)
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, choice)
+            btns.accepted.connect(choice.accept)
+            btns.rejected.connect(choice.reject)
+            layout.addRow(btns)
             if not choice.exec():
                 return
-            value = role.currentText().strip()
-            index = links.fields().lookupField('contact_role')
-            self.check_field_length(links, 'contact_role', value, 'Job role')
+            val = role.currentText().strip()
+            self.check_field_length(links, 'contact_role', val, 'Job role')
             def update():
-                if not links.changeAttributeValue(selected.id(), index, value or None):
+                if not links.changeAttributeValue(sel.id(), links.fields().lookupField('contact_role'), val or None):
                     raise RuntimeError('Could not update the job role.')
             self.edit_layer(links, 'Edit job contact role', update)
         except RuntimeError as error:
@@ -831,15 +959,11 @@ class JobFormController:
     def unlink_contact(self):
         try:
             _, links = self.layers()
-            selected = self.selected_link(links)
-            answer = QMessageBox.question(self.dialog, 'Unlink Contact',
-                                          'Remove this contact from the job? The contact record will not be deleted.',
-                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                          QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
+            sel = self.selected_link(links)
+            if QMessageBox.question(self.dialog, 'Unlink Contact', 'Remove this contact from the job? The contact record will not be deleted.', QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
                 return
             def remove():
-                if not links.deleteFeature(selected.id()):
+                if not links.deleteFeature(sel.id()):
                     raise RuntimeError('Could not remove the contact link.')
             self.edit_layer(links, 'Unlink job contact', remove)
         except RuntimeError as error:

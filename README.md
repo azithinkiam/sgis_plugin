@@ -9,7 +9,7 @@ surveyorGIS is a QGIS 4.4.0 desktop plugin for survey-project management, Postgr
 - Generate 35-foot abutter buffers and related job parcels.
 - Export FEMA/MGS CAD layers, Excel/PDF reports, map packets, folder labels, and Potree 3D sites.
 - Configure dark Qt6 custom forms for jobs, contacts, and supplementals. The job form uses one wide **Job Details** tab with separate job, location, folder label, output, and contacts sections; notes and description editors are compact without limiting stored text.
-- Yellow job-form labels identify required folder-label/output fields: Job Number, Folder Name, Folder Type, Job Type, and Job Subtype. Set one linked contact as CLIENT. Revision Number, Due Date, Locus Address, Town, and Map/Block/Lot are optional.
+- Yellow job-form labels identify missing required folder-label/output fields: Job Number, Folder Name, Folder Type, Job Type, and Job Subtype. Highlighting clears when a value is entered and returns if cleared. Set one linked contact as CLIENT; its button stops highlighting once a named CLIENT is selected. Revision Number, Due Date, Locus Address, Town, and Map/Block/Lot are optional.
 - View all records linked to the current job in the job form's **Abutters** tab, including map/block/lot, owner, addressee, locus and mailing addresses, and book/page. The read-only table loads on opening the tab; **Refresh Abutters** picks up layer changes. One unfiltered `abutters` layer from the jobs database is required.
 - Run read-only diagnostics through **surveyorGIS > Utilities > Plugin Health Check**.
 - Run the bundled BRS LiDAR Pipeline from **surveyorGIS > Utilities > BRS LiDAR Pipeline**, with the selected job number prefilled when one job is selected.

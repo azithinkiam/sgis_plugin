@@ -38,6 +38,18 @@ def load_edit_job(session_class, project, message):
     return namespace['sgis_editJob'], namespace
 
 
+def load_edit_supplemental(project):
+    path = os.path.join(ROOT, 'sgis_plugin', 'core', 'sgis_supps.py')
+    with tokenize.open(path) as source:
+        tree = ast.parse(source.read(), filename=path)
+    supp_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'sgis_editSupp')
+    namespace = {'QgsProject': types.SimpleNamespace(instance=lambda: project),
+                 'QGuiApplication': Mock(), 'Qt': Mock(), 'QgsMessageLog': Mock(),
+                 'Qgis': types.SimpleNamespace(Info=0)}
+    exec(compile(ast.Module(body=[supp_class], type_ignores=[]), path, 'exec'), namespace)
+    return namespace['sgis_editSupp']
+
+
 class EditJobStatusTests(unittest.TestCase):
     def setUp(self):
         self.status = Mock()
@@ -131,6 +143,25 @@ class EditJobStatusTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Could not discard'):
             session.finish(False)
 
+    def test_edit_supplemental_acceptance_commits_and_stops_editing(self):
+        for accepted in (True, False):
+            with self.subTest(accepted=accepted):
+                layer = Mock()
+                layer.selectedFeatures.return_value = [Mock()]
+                layer.isEditable.return_value = True
+                layer.commitChanges.return_value = True
+                project = Mock()
+                project.mapLayersByName.return_value = [layer]
+                iface = Mock()
+                iface.openFeatureForm.return_value = accepted
+                editor = load_edit_supplemental(project)(iface)
+
+                self.assertEqual(editor.active_edit(), accepted)
+                if accepted:
+                    layer.commitChanges.assert_called_once_with(True)
+                else:
+                    layer.commitChanges.assert_not_called()
+
     def test_edit_job_accepts_commits_cancel_rolls_back_and_failure_preserves_status(self):
         for accepted in (True, False, None):
             with self.subTest(accepted=accepted):
@@ -162,6 +193,8 @@ class EditJobStatusTests(unittest.TestCase):
                 else:
                     namespace['QMessageBox'].critical.assert_not_called()
                 self.assertEqual(self.status.commitChanges.call_count, int(accepted is True))
+                if accepted is True:
+                    self.status.commitChanges.assert_called_once_with(True)
                 self.assertEqual(self.status.rollBack.call_count, int(accepted is False))
 
     def test_automatic_group_saves_or_discards_with_job(self):
@@ -194,7 +227,7 @@ class EditJobStatusTests(unittest.TestCase):
                     for layer in (job.vl, self.contacts, self.status):
                         layer.isEditable.return_value = True
                     return True
-                def commit_group():
+                def commit_group(*args):
                     for layer in (job.vl, self.contacts, self.status):
                         layer.isEditable.return_value = False
                     return True

@@ -65,12 +65,14 @@ class JobOutputRequirementsTests(unittest.TestCase):
     def test_output_required_labels_are_yellow_and_revision_is_optional(self):
         root = ET.parse(Path(__file__).resolve().parents[1] / 'sgis_plugin' / 'gui' / 'forms' / 'jobs_custom.ui').getroot()
         style = root.find("widget/property[@name='styleSheet']/string").text
-        for name in ('job_number', 'folder_contact_id', 'folder_type', 'job_type', 'job_subtype'):
-            self.assertIn('QLabel#label_' + name, style)
+        self.assertIn('QLineEdit[requiredMissing="true"]', style)
+        self.assertIn('QComboBox[requiredMissing="true"]', style)
+        self.assertNotIn('QLabel[requiredMissing="true"]', style)
         for name in ('rev_no', 'date_due', 'locus_addr', 'town', 'map_bk_lot'):
             self.assertNotIn('QLabel#label_' + name, style)
-        self.assertIn('QPushButton#primary_contact', style)
-        self.assertIn('Revision Number is optional', root.find(".//widget[@name='output_required_hint']/property[@name='text']/string").text)
+        self.assertIn('QPushButton#primary_contact[requiredMissing="true"]', style)
+        self.assertIn('background: #1f6feb', style)
+        self.assertIsNone(root.find(".//widget[@name='output_required_hint']"))
 
 
 if __name__ == '__main__':
